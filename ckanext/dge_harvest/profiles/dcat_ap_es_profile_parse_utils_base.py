@@ -168,17 +168,80 @@ class DGEDCATAPESProfileParseUtilsBase():
     @log_debug
     def _get_other_identifiers(self, subject, predicate):
         '''
-        Returns a list of other identifiers (adms:identifier)
+        Returns a list of dict of other identifiers (adms:identifier)
+
+        :param subject: RDF subject resource.
+        :param predicate: RDF predicate used to retrieve identifiers.
+
+        :return: List of dictionaries containing alternative identifier information.
+        :rtype list[dict[str, str]]
         '''
         other_identifiers = []
         for o in self._g.objects(subject, predicate):
-            if isinstance(o, URIRef):
-                if (o, RDF.type, ADMS.Identifier) in self._g:
-                    for other_identifier in self._g.objects(o, SKOS_NAMESPACE.notation):
-                        if other_identifier:
-                            other_identifiers.append(str(other_identifier))
-                            break
+            if isinstance(o, (URIRef, BNode)) and (o, RDF.type, ADMS.Identifier) in self._g:
+                other_identifier = self._get_other_identifier(o)
+                if other_identifier:
+                    other_identifiers.append(other_identifier)
         return other_identifiers
+    
+    @log_debug
+    def _get_other_identifier(self, other_identifier_value):
+        '''
+        Builds the structured representation of an `adms:identifier`.
+
+        Extracts the `skos:notation` value as the main identifier and, if both
+        `foaf:homepage` and `foaf:page` exist, marks the identifier as a possible
+        key initiative candidate (`AI_HAS_KEY_INITIATIVE_CANDIDATE`).
+
+        The returned structure includes:
+            - identifier URI (`AI_IDENTIFIER_URI`)
+            - identifier (`AI_IDENTIFIER`)
+            - associated pages (`AI_PAGE`)
+            - homepage (`AI_HOMEPAGE`)
+            - key initiative candidate flag (`AI_HAS_KEY_INITIATIVE_CANDIDATE`)
+
+        :param other_identifier_value: RDF node representing an `adms:Identifier`.
+        
+        :return: Dictionary containing `adms:identifier` information.
+        :rtype dict[str, str]
+        '''
+        other_identifier = {}
+        if not other_identifier_value:
+            return other_identifier
+        ai_identifier = self.object_value_literal_value(other_identifier_value, SKOS_NAMESPACE.notation)
+        if not ai_identifier:
+            return other_identifier
+        ai_identifier = str(ai_identifier)
+        ai_homepage = ''
+        ai_page = []
+        ai_has_key_initiative_candidate = False
+        other_identifier = {DCATAPESHarvesterConstants.AI_IDENTIFIER_URI: other_identifier_value,
+                    DCATAPESHarvesterConstants.AI_IDENTIFIER: ai_identifier, 
+                    DCATAPESHarvesterConstants.AI_PAGE: ai_page, 
+                    DCATAPESHarvesterConstants.AI_HOMEPAGE: ai_homepage,
+                    DCATAPESHarvesterConstants.AI_HAS_KEY_INITIATIVE_CANDIDATE: ai_has_key_initiative_candidate}
+        
+        ai_has_key_initiative_candidate = (
+            any(self._g.objects(other_identifier_value, FOAF.page)) and
+            any(self._g.objects(other_identifier_value, FOAF.homepage))
+        )
+        if not ai_has_key_initiative_candidate:
+            return other_identifier
+
+        ai_homepage = self.object_uriref_value(other_identifier_value, FOAF.homepage)
+        if not ai_homepage:
+            return other_identifier
+
+        ai_page = self.object_uriref_value_list(other_identifier_value, FOAF.page)
+        if len(ai_page) == 0:
+            return other_identifier
+
+        other_identifier = {DCATAPESHarvesterConstants.AI_IDENTIFIER_URI: other_identifier_value,
+                    DCATAPESHarvesterConstants.AI_IDENTIFIER: ai_identifier, 
+                    DCATAPESHarvesterConstants.AI_PAGE: ai_page, 
+                    DCATAPESHarvesterConstants.AI_HOMEPAGE: ai_homepage,
+                    DCATAPESHarvesterConstants.AI_HAS_KEY_INITIATIVE_CANDIDATE: ai_has_key_initiative_candidate}
+        return other_identifier
     
     @log_debug
     def _get_qualified_relations(self, subject, predicate):

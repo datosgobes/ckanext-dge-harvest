@@ -71,6 +71,14 @@ msgstr "Font de collita eliminada correctament"
 msgid "Harvesting source successfully deactivated"
 msgstr "Font de collita desactivada correctament"
 
+#: ckanext/dge_harvest/templates/source/admin_base.html:29
+msgid "The dataset deletion process has started. This task may take a few minutes."
+msgstr "S'ha iniciat el procés d'eliminació dels conjunts de dades. Aquesta tasca pot trigar uns minuts."
+
+#: ckanext/dge_harvest/templates/source/new_source_form.html:125
+msgid "The harvesting source deletion process has started. This task may take a few minutes."
+msgstr "S'ha iniciat el procés d'eliminació de la font de recol·lecció. Aquesta tasca pot trigar uns minuts."
+
 #: ckanext/harvest/controllers/view.py:51
 #: ckanext/harvest/controllers/view.py:63
 #: ckanext/harvest/controllers/view.py:85
@@ -373,8 +381,8 @@ msgstr "Indiqueu una URL externa vàlida on s'allotjarà l'RDF que es vol federa
 
 #: ckanext/harvest/templates/source/new_source_form.html:45
 #: ckanext/dge/assets/js/dge-slug-preview.js:58
-msgid "Internal URL associated with the federation source"
-msgstr "URL interna associada a la font de federació"
+msgid " Internal URL associated with the federation source"
+msgstr " URL interna associada a la font de federació"
 
 #: ckanext/harvest/templates/source/new_source_form.html:14
 msgid "Title"

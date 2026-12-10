@@ -107,15 +107,17 @@ def adapt_shacl_result_to_report_message(
     """
     level = _get_shacl_result_level(result)
     display_message = _build_display_message(result)
-    kind="shacl_validation_result",
+    kind="shacl_validation_result"
     reason = (result or {}).get("constraint")
     message_code = get_shacl_message_code(
         level = level,
         phase = REPORT_PHASE_VALIDATION,
         reason=(result or {}).get("constraint"),
     )
-    resource_uri = (result or {}).get("resource_uri")
-    metadata_uri = (result or {}).get("metadata_uri")
+    if resource_uri is None:
+        resource_uri = (result or {}).get("resource_uri")
+    if metadata_uri is None:
+        metadata_uri = (result or {}).get("metadata_uri")
 
     message = HarvestReportMessage(
         level=level,
@@ -221,5 +223,4 @@ def _build_details_json(
         resource_uri=resource_uri or entity_uri,
         payload=payload,
     )
-
 

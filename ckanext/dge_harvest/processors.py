@@ -398,7 +398,7 @@ class DGEDCAPAPESRDFSerializer(DGENTIRDFSerializer):
     Supports different profiles which are the ones that will generate
     the RDF graph.
     '''
-    DEFAULT_CONFIG_FILEPATH = config.get('ckanext.dge_harvest.dcat_ap_es_1_0_0.config.filepath', '')
+    DEFAULT_CONFIG_FILEPATH = config.get('ckanext.dge_harvest.export.config.filepath', '')
 
     def _get_log_prefix(self, method_name):
         return f'[{self.__class__.__name__}][{method_name}]'

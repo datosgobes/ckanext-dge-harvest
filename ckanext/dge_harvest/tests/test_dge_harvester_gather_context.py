@@ -20,14 +20,18 @@
 
 """Unit tests for gather context freezing in the base harvester."""
 
+import pytest
+
 from ckanext.dge_harvest.constants.constants import HarvesterConstants
 from ckanext.dge_harvest.harvesters.dge_harvester import DGERDFHarvester
+from ckanext.dge_harvest.harvesters.dge_harvester_exceptions import GatherFileNotFoundError
 
 
 class _DummySource(object):
     """Minimal source stub with only the fields used by the helper."""
 
     def __init__(self, url, source_type, source_config, owner_org):
+        self.id = "source-1"
         self.url = url
         self.type = source_type
         self.config = source_config
@@ -67,6 +71,10 @@ def test_prepare_gather_context_persists_url_type_and_config(monkeypatch):
         "ckanext.dge_harvest.harvesters.dge_harvester.upsert_job_extra",
         _fake_upsert,
     )
+    monkeypatch.setattr(
+        "ckanext.dge_harvest.harvesters.dge_harvester.get_harvest_source",
+        lambda source_id: {"owner_org": "org-1"},
+    )
 
     harvester = DGERDFHarvester()
     job = _DummyJob(
@@ -79,7 +87,12 @@ def test_prepare_gather_context_persists_url_type_and_config(monkeypatch):
 
     result = harvester._prepare_gather_context(job)
 
-    assert result == "https://example.test/catalog.rdf"
+    assert result == {
+        HarvesterConstants.SOURCE_URL_AT_RUN: "https://example.test/catalog.rdf",
+        HarvesterConstants.SOURCE_TYPE_AT_RUN: "dge_nti_rdf",
+        HarvesterConstants.SOURCE_CONFIG_AT_RUN: "{\"rdf_format\": \"xml\"}",
+        HarvesterConstants.SOURCE_OWNER_ORG_AT_RUN: "org-1",
+    }
     assert calls == [
         (
             "job-1",
@@ -104,31 +117,15 @@ def test_prepare_gather_context_persists_url_type_and_config(monkeypatch):
     ]
 
 
-def test_get_local_content_and_type_uses_structured_gather_report(monkeypatch):
-    captured = {}
-
+def test_get_local_content_and_type_raises_file_not_found(monkeypatch):
     monkeypatch.setattr(
         "ckanext.dge_harvest.harvesters.dge_harvester.os.path.exists",
         lambda path: False,
     )
 
-    def _fake_save(self, **kwargs):
-        captured.update(kwargs)
-
-    monkeypatch.setattr(
-        DGERDFHarvester,
-        "_save_structured_global_report_error",
-        _fake_save,
-    )
-
     harvester = DGERDFHarvester()
-    content, content_type = harvester._get_local_content_and_type(
-        "/tmp/missing.rdf",
-        object(),
-    )
+    with pytest.raises(GatherFileNotFoundError) as exc_info:
+        harvester._get_local_content_and_type("/tmp/missing.rdf", object())
 
-    assert content is None
-    assert content_type is None
-    assert captured["phase"] == "download"
-    assert captured["kind"] == "catalog_access_error"
-    assert captured["display_message"] == captured["raw_message"]
+    assert exc_info.value.kind == "catalog_access_error"
+    assert exc_info.value.display_message == exc_info.value.raw_message

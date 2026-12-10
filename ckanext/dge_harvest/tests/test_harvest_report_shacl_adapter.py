@@ -34,7 +34,6 @@ from ckanext.dge_harvest.services.report.harvest_report_shacl_classifier import 
     SHACL_MAX_COUNT_CONSTRAINT,
     SHACL_MIN_COUNT_CONSTRAINT,
     SHACL_PATTERN_CONSTRAINT,
-    get_shacl_validation_message_code,
 )
 
 
@@ -52,12 +51,9 @@ def test_adapt_shacl_result_builds_report_message_payload():
     assert adapted.message.phase == "validation"
     assert adapted.message.origin == "dcat_ap_es_harvester"
     assert adapted.message.category == "shacl"
-    assert adapted.message.message_code == get_shacl_validation_message_code(
-        "E",
-        SHACL_MIN_COUNT_CONSTRAINT,
-    )
-    assert adapted.message.display_message == "Falta título"
-    assert adapted.raw_message == "Falta título"
+    assert adapted.message.message_code == "E4202"
+    assert adapted.message.display_message == "  Falta \n título  "
+    assert adapted.raw_message == "  Falta \n título  "
     assert adapted.details_json["level"] == "error"
     assert adapted.details_json["phase"] == "validation"
     assert adapted.details_json["origin"] == "dcat_ap_es_harvester"
@@ -82,10 +78,7 @@ def test_adapt_shacl_result_uses_default_display_message_when_visible_text_missi
 
     assert adapted.message.display_message == DEFAULT_SHACL_DISPLAY_MESSAGE
     assert adapted.legacy_projection == LEGACY_PROJECTION_NONE
-    assert adapted.message.message_code == get_shacl_validation_message_code(
-        "W",
-        SHACL_MAX_COUNT_CONSTRAINT,
-    )
+    assert adapted.message.message_code == "W4203"
     assert adapted.more_info_url == "https://example.test/shape-help"
 
 
@@ -98,20 +91,14 @@ def test_adapt_shacl_result_uses_constraint_name_fallback_for_display():
     )
 
     assert adapted.message.display_message == DEFAULT_SHACL_DISPLAY_MESSAGE
-    assert adapted.message.message_code == get_shacl_validation_message_code(
-        "I",
-        SHACL_PATTERN_CONSTRAINT,
-    )
+    assert adapted.message.message_code == "I4208"
 
 
 def test_adapt_shacl_result_uses_default_display_message_as_last_fallback():
     adapted = adapt_shacl_result_to_report_message({"severity": "Info"})
 
     assert adapted.message.display_message == DEFAULT_SHACL_DISPLAY_MESSAGE
-    assert adapted.message.message_code == get_shacl_validation_message_code(
-        "I",
-        None,
-    )
+    assert adapted.message.message_code == "I4201"
 
 
 def test_adapt_shacl_results_to_report_messages_keeps_order():
@@ -125,22 +112,22 @@ def test_adapt_shacl_results_to_report_messages_keeps_order():
     assert [item.message.display_message for item in adapted] == ["Uno", "Dos"]
 
 
-def test_adapted_message_as_service_kwargs_exposes_common_contract():
+def test_adapted_message_exposes_common_contract():
     adapted = adapt_shacl_result_to_report_message(
         {"severity": "Violation", "message": "Falta título"}
     )
 
-    assert adapted.as_service_kwargs()["message"].as_dict() == {
+    assert adapted.message.as_dict() == {
         "level": "error",
         "phase": "validation",
         "origin": "dcat_ap_es_harvester",
         "category": "shacl",
-        "message_code": get_shacl_validation_message_code("E", None),
+        "message_code": "E4201",
         "display_message": "Falta título"
     }
 
 
-def test_adapt_shacl_result_uses_first_more_info_url_when_primary_is_missing():
+def test_adapt_shacl_result_normalizes_more_info_url():
     adapted = adapt_shacl_result_to_report_message(
         {
             "severity": "Violation",
@@ -151,3 +138,24 @@ def test_adapt_shacl_result_uses_first_more_info_url_when_primary_is_missing():
     )
 
     assert adapted.more_info_url == "https://example.test/help/license"
+
+
+def test_adapt_shacl_result_preserves_explicit_context_uris():
+    adapted = adapt_shacl_result_to_report_message(
+        {
+            "severity": "Violation",
+            "message": "Falta licencia",
+            "resource_uri": "https://example.test/result-resource",
+            "metadata_uri": "https://example.test/result-metadata",
+        },
+        entity_uri="https://example.test/entity",
+        resource_uri="https://example.test/explicit-resource",
+        metadata_uri="https://example.test/explicit-metadata",
+    )
+
+    assert adapted.details_json["resource_uri"] == (
+        "https://example.test/explicit-resource"
+    )
+    assert adapted.details_json["metadata_uri"] == (
+        "https://example.test/explicit-metadata"
+    )

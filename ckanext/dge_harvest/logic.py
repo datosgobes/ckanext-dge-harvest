@@ -25,6 +25,8 @@ import inspect
 from email.mime.text import MIMEText
 from email.mime.multipart import MIMEMultipart
 
+from urllib.parse import quote
+
 import ckan.lib.helpers as h
 import ckan.lib.mailer as mailer
 
@@ -36,8 +38,7 @@ from ckanext.harvest.model import HarvestJob
 from ckanext.harvest.logic.auth import get_job_object, user_is_sysadmin
 
 from .export import csv_export_utils
-from .export.rdf_export_generator import RDFExportGenerator
-from .constants import CommonPackageConstants
+from .constants import CommonPackageConstants, ExportCatalogConstants
 from .decorators import log_info
 from ckanext.dge_harvest.services.report.harvest_report_query import (
     build_legacy_report_response,
@@ -51,14 +52,44 @@ from ckanext.dge_harvest.services.report.harvest_report_query import (
 )
 from ckanext.dge_harvest.services.report.harvest_job_finish import run_harvest_job_finished_hook
 from jinja2 import Environment, FileSystemLoader
+from .services.export.rdf_export_service import RDFExportService
+from .export.rdf_export_generator import RDFExportGenerator
+from .export.rdf_generation_result import RDFGenerationResultConstants
 
 log = logging.getLogger(__name__)
 
-@toolkit.side_effect_free
-@log_info
+URI_FIELDS = {
+    'access_url',
+    'download_url',
+    'resource_license',
+    'access_service',
+    'resource_relation',
+    'resource_page',
+    'resource_conforms_to',
+    'resource_hvd_applicable_legislation',
+    'has_policy',
+    'resource_rights',
+    'conforms_to',
+    'page',
+    'landing_page',
+    'hvd_category',
+    'hvd_applicable_legislation',
+    'served_by_dataservice',
+    'reference',
+    'source',
+    'is_referenced_by',
+    'was_generated_by',
+    'provenance',
+    'relation',
+    'has_version',
+    'is_version_of',
+    'endpoint_url',
+    'endpoint_description'
+}
+
+#@log_info
 def dge_harvest_catalog_show(context, data_dict):
-    rdf_export_generator = RDFExportGenerator(_get_dcat_ap_es_harvester_config_file(), False)
-    return rdf_export_generator.dge_harvest_catalog_show_rdf(context, data_dict)
+    return dge_harvest_catalog_show_action(context, data_dict,False)
 
 
 @toolkit.side_effect_free
@@ -122,19 +153,105 @@ def dge_harvest_job_report(context, data_dict):
     )
     return response
 
-#RDF EDP SDA-667
-@log_info
+
+#@log_info
 def dge_harvest_catalog_show_edp(context, data_dict):
-    rdf_export_generator = RDFExportGenerator(_get_dcat_ap_es_harvester_config_file(), True)
-    return rdf_export_generator.dge_harvest_catalog_show_rdf(context, data_dict)
+    return dge_harvest_catalog_show_action(context, data_dict,True)
+
+
+def dge_harvest_catalog_show_edp_open(context, data_dict):
+    """Export the EDP catalog containing only open entities."""
+    data_dict = dict(data_dict, export_scope=ExportCatalogConstants.EXPORT_SCOPE_OPEN)
+    return dge_harvest_catalog_show_action(context, data_dict, True)
+
+
+def dge_harvest_catalog_show_edp_protected(context, data_dict):
+    """Export the EDP catalog containing only protected datasets."""
+    data_dict = dict(data_dict, export_scope=ExportCatalogConstants.EXPORT_SCOPE_PROTECTED)
+    return dge_harvest_catalog_show_action(context, data_dict, True)
+
+def dge_harvest_catalog_show_action(context, data_dict, is_edp=False):
+    '''Generate an RDF catalog exclusively through the export service.'''
+    for option in ('generate', 'compress'):
+        if option in data_dict:
+            raise toolkit.ValidationError({
+                option: ['Controlled by export profile configuration'],
+            })
+    service = RDFExportService(_get_export_config_file(), is_edp, context, data_dict)
+    result = service.main_generate_export()
+    if is_edp:
+        result.set_type(RDFGenerationResultConstants.RDF_EDP)
+    else:
+        result.set_type(RDFGenerationResultConstants.RDF)
+    log.info(result)
+    return result.final_status == RDFGenerationResultConstants.OK
 
 def _get_dcat_ap_es_harvester_config_file():
     property_prefix =  'ckanext.dge_harvest.dcat_ap_es_1_0_0.'
     return config.get(f'{property_prefix}config.filepath', '')
 
+def _get_export_config_file():
+    """Return the dedicated configuration file for RDF and CSV exports."""
+    return config.get('ckanext.dge_harvest.export.config.filepath', '')
+
+def _dge_sanitize_uri_for_rdf(value):
+    """
+    Returns a URI that is valid for RDF serialization without modifying the stored value.
+    - Trims leading and trailing whitespace
+    - Percent-encodes internal spaces and other invalid characters
+    - If the value is not a string or is empty after trimming, returns the original value
+    """
+    if not isinstance(value, str):
+        return value
+
+    original = value
+    cleaned = value.strip()
+
+    if not cleaned:
+        return cleaned
+
+    # Encode characters that are not valid in a URI, preserving the usual reserved ones
+    # so as not to break http://, ?, &, =, #, :, etc.
+    cleaned = quote(cleaned, safe=':/?#[]@!$&\'()*+,;=%')
+
+    if cleaned != original:
+        log.info(f'URI adjusted for RDF export only: original={original} export={cleaned}')
+
+    return cleaned
+
+def _dge_sanitize_package_dict_for_rdf(package_dict, uri_fields=None):
+    """
+    Recursively walk through dictionaries and lists, sanitizing only fields
+    whose names correspond to URIs.
+    """
+    if uri_fields is None:
+        uri_fields = URI_FIELDS
+
+    def _walk(node, parent_key=None):
+        if isinstance(node, dict):
+            new_node = {}
+            for key, value in node.items():
+                if isinstance(value, str) and key in uri_fields:
+                    new_node[key] = _dge_sanitize_uri_for_rdf(value)
+                else:
+                    new_node[key] = _walk(value, parent_key=key)
+            return new_node
+
+        if isinstance(node, list):
+            return [_walk(item, parent_key=parent_key) for item in node]
+
+        # Sometimes, there're lists of strings in URI fields
+        if isinstance(node, str) and parent_key in uri_fields:
+            return _dge_sanitize_uri_for_rdf(node)
+
+        return node
+
+    return _walk(package_dict)
+
+
 @log_info
 def dge_harvest_catalog_show_csv(context, data_dict):
-    return csv_export_utils.dge_harvest_catalog_show_csv(context, data_dict, _get_dcat_ap_es_harvester_config_file())
+    return csv_export_utils.dge_harvest_catalog_show_csv(context, data_dict, _get_export_config_file())
 
 
 @log_info
@@ -146,11 +263,15 @@ def dge_harvest_package_show(context, data_dict):
     _format = data_dict.get('format')
     _package_type = package_dict.get('type', None)
     if _package_type in [CommonPackageConstants.KEY_TYPE_DATASET_VALUE, CommonPackageConstants.KEY_TYPE_DATASERVICE_VALUE]:
+        # When _format is ttl, URIs will be sanitized
+        if _format and (_format == 'ttl' or _format == 'turtle'):
+            package_dict = _dge_sanitize_package_dict_for_rdf(package_dict)
         if _format and _format == 'csv':
-            output = csv_export_utils._dge_csv_serialize_packages([package_dict], None, _get_dcat_ap_es_harvester_config_file())
+            output = csv_export_utils._dge_csv_serialize_packages([package_dict], None, _get_export_config_file())
         else:
-            rdf_export_generator = RDFExportGenerator(_get_dcat_ap_es_harvester_config_file(), False)
-            output = rdf_export_generator.dge_harvest_package_show_rdf(package_dict, _format)
+            rdf_export_generator = RDFExportGenerator(
+                _get_export_config_file(), False)
+            output= rdf_export_generator.dge_harvest_package_show_rdf(package_dict, _format)
     return output
 
 @log_info

@@ -53,7 +53,7 @@ class HarvesterConfigReader():
         self.config = configparser.ConfigParser()
         self.load_config()
 
-    @log_debug
+    # @log_debug
     def load_config(self) -> None:
         """
         Loads the configuration file. Raises an error if the file is not found.
@@ -63,7 +63,6 @@ class HarvesterConfigReader():
             raise FileNotFoundError(f"{method_log_prefix} Configuration file '{self.config_file}' not found.")
         self.config.read(self.config_file)
 
-    @log_debug
     def get_property(self, section:str, key:str, default:str=None) -> str:
         """
         Retrieves the value of a specific property from the configuration.

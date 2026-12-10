@@ -29,7 +29,7 @@ callers can decide later how to interpret or display it.
 from typing import Any, Dict, List, Optional, Set
 
 from rdflib import BNode, Graph, Literal, URIRef
-from rdflib.namespace import RDF, SH
+from rdflib.namespace import FOAF, RDF, SH
 
 from .shacl_results_formatter import (
     _get_results_language,
@@ -83,6 +83,42 @@ def _get_source_shape_page_display(source_shapes) -> Optional[str]:
             display = page.get("display")
             if display:
                 return display
+    return None
+
+
+def _get_shape_page(shapes_graph: Optional[Graph], source_shape) -> Optional[str]:
+    """Return explicit ``foaf:page`` for a serialized SHACL source shape.
+
+    ``source_shape`` comes from the serialized validation result. Named shapes
+    are resolved directly; blank-node source shapes use their ``sh:node``
+    reference to locate the named shape in ``shapes_graph``. No URL is inferred
+    from the validation message.
+    """
+    if shapes_graph is None:
+        return None
+
+    source_shape = _first_item(source_shape)
+    if not isinstance(source_shape, dict):
+        return None
+
+    node_data = source_shape.get("_node") or source_shape
+    shape_uri = node_data.get("value")
+    if node_data.get("term_type") == "bnode":
+        shape_uri = None
+
+    # A NodeConstraint sourceShape can be a blank node with sh:node pointing
+    # to the actual named shape in the shapes graph.
+    if not shape_uri:
+        shape_uri = _first_item(source_shape.get("node"))
+        if isinstance(shape_uri, dict):
+            shape_uri = shape_uri.get("value")
+
+    if not shape_uri:
+        return None
+
+    page = shapes_graph.value(URIRef(shape_uri), FOAF.page)
+    if page:
+        return str(page)
     return None
 
 
@@ -166,14 +202,24 @@ def extract_shacl_validation_result_as_dict(
     return _serialize_result_node(results_graph, result_node)
 
 
-def summarize_shacl_validation_result(result: Dict[str, Any]) -> Dict[str, Optional[str]]:
+def summarize_shacl_validation_result(
+    result: Dict[str, Any],
+    shapes_graph: Optional[Graph] = None,
+) -> Dict[str, Optional[str]]:
     """Build concise custom summary from one raw SHACL result dictionary."""
+    detail = _first_item(result.get("detail")) or {}
     result_severity = _first_item(result.get("resultSeverity")) or {}
     focus_node = _first_item(result.get("focusNode")) or {}
     result_path = _first_item(result.get("resultPath")) or {}
     result_value = _first_item(result.get("value")) or {}
     source_constraint = _first_item(result.get("sourceConstraintComponent")) or {}
-    message_text = _pick_message_display(result.get("resultMessage"))
+    message_text = _pick_message_display(
+        detail.get("resultMessage") if detail else result.get("resultMessage")
+    )
+
+    more_info_url = _get_shape_page(shapes_graph, detail.get("sourceShape"))
+    if not more_info_url:
+        more_info_url = _get_source_shape_page_display(result.get("sourceShape"))
 
     message_lines = [
         message_text,
@@ -188,7 +234,7 @@ def summarize_shacl_validation_result(result: Dict[str, Any]) -> Dict[str, Optio
         "message": "\n".join(
             [line for line in message_lines if line is not None]
         ),
-        "more_info_url": _get_source_shape_page_display(result.get("sourceShape")),
+        "more_info_url": more_info_url,
         "constraint": source_constraint.get("value"),
         "metadata_uri": result_path.get("value"),
         "resource_uri": focus_node.get("value")
@@ -199,15 +245,24 @@ def summarize_shacl_validation_results(
     results_graph: Graph,
     data_graph: Graph,
     lang_preference: Optional[str] = None,
+    shapes_graph: Optional[Graph] = None,
 ) -> List[Dict[str, Optional[str]]]:
     """Return summarized dictionaries for all SHACL validation results."""
+    results = format_shacl_validation_results_as_dicts(
+        results_graph,
+        data_graph,
+        lang_preference=lang_preference,
+    )
+    # Exclude nested detail results from the top-level summary to avoid duplicates.
+    detail_results = [
+        detail
+        for result in results
+        for detail in result.get("detail", [])
+    ]
     return [
-        summarize_shacl_validation_result(result)
-        for result in format_shacl_validation_results_as_dicts(
-            results_graph,
-            data_graph,
-            lang_preference=lang_preference,
-        )
+        summarize_shacl_validation_result(result, shapes_graph=shapes_graph)
+        for result in results
+        if result not in detail_results
     ]
 
 

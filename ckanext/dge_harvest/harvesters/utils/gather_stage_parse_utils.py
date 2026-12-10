@@ -23,6 +23,7 @@ import json
 from functools import partial
 from typing import List, Callable
 from rdflib import Graph
+from rdflib.term import BNode
 from ckanext.harvest.model import (HarvestJob, HarvestObject)
 from ckanext.harvest.model import HarvestObject, HarvestJob, HarvestObjectExtra
 
@@ -46,6 +47,7 @@ from ckanext.dge_harvest.services.report.harvest_report_common_classifier import
     VALIDATION_REASON_INVALID_PARSE_DATASERVICE,
     VALIDATION_REASON_INVALID_PARSE_DATASET
 )
+from ...constants.dcat_ap_es_constants import RDF, DCAT
 log = logging.getLogger(__name__)
 
 
@@ -79,7 +81,10 @@ def add_extras_keys_to_dict(data_dict:dict[str, object], data_guid:str, data_gra
     """
     data_dict.setdefault(PackageConstants.KEY_EXTRAS, [])
     data_dict[PackageConstants.KEY_EXTRAS].append({'key': PackageConstants.KEY_EXTRAS_GUID, 'value': data_guid})
-    data_dict[PackageConstants.KEY_EXTRAS].append({'key': PackageConstants.KEY_EXTRAS_HVD, 'value': check_hvd_entity(data_graph, source_uri)})
+    editorial_note = get_value_of_an_extras_key_from_dict(
+        data_dict, PackageConstants.KEY_EXTRAS_EDITORIAL_NOTE
+    )
+    data_dict[PackageConstants.KEY_EXTRAS].append({'key': PackageConstants.KEY_EXTRAS_HVD, 'value': check_hvd_entity(editorial_note)})
     data_dict[PackageConstants.KEY_EXTRAS].append({'key': PackageConstants.KEY_EXTRAS_APPLICATION_PROFILE, 'value': PackageConstants.KEY_EXTRAS_APPLICATION_PROFILE_DCAT_AP_ES_100_VALUE})
     data_dict[PackageConstants.KEY_EXTRAS].append({'key': PackageConstants.KEY_EXTRAS_CKAN_URI, 'value': ckan_uri})
     data_dict[PackageConstants.KEY_EXTRAS].append({'key': PackageConstants.KEY_EXTRAS_SOURCE_URI, 'value': source_uri})
@@ -194,7 +199,7 @@ def process_dataservice_after_parse(dataservice_uri:str,
         for dataset_href in dataservice_dict.get(DataserviceConstants.KEY_DATASERVICE_SERVES_DATASET, []):
             if uri_dataset_ho_id_dict.get(dataset_href) is None:
                 uri_dataset_ho_id_dict[dataset_href] = [obj.id]
-            else:                                            
+            else:
                 uri_dataset_ho_id_dict[dataset_href].append(obj.id)
     else:
         log.debug(f'{dataservice_uri} dataservice does not serve any dataset')
@@ -326,3 +331,13 @@ def _process_access_services(dataset_dict, uri_ho_dict):
         for access_service in access_services:
             access_services_ho.append(uri_ho_dict.get(access_service, ''))
             resource[DistributionConstants.KEY_DISTRIBUTION_ACCESS_SERVICE] = access_services_ho
+
+def _check_for_catalogs_without_uri(current_parser):
+    if not current_parser:
+        return []
+    catalogs_without_uri = [
+        catalog
+        for catalog in current_parser.g.subjects(RDF.type, DCAT.Catalog)
+        if isinstance(catalog, BNode)
+    ]
+    return catalogs_without_uri

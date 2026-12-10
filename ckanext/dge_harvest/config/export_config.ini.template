@@ -1,0 +1,292 @@
+[rdf.export]
+# This section contains properties used to export the catalog in RDF.
+
+# URI of European theme taxonomy
+rdf.export.european.theme.taxonomy= http://publications.europa.eu/resource/authority/data-theme
+
+# Mapping between NTI-RIPS themes and European themes: Each row contains <NTI-RISP-theme>|<corresponding European theme>
+rdf.export.mapping.nti_risp_theme.european_theme = http://datos.gob.es/kos/sector-publico/sector/ciencia-tecnologia|http://publications.europa.eu/resource/authority/data-theme/TECH
+										http://datos.gob.es/kos/sector-publico/sector/comercio|http://publications.europa.eu/resource/authority/data-theme/ECON
+										http://datos.gob.es/kos/sector-publico/sector/cultura-ocio|http://publications.europa.eu/resource/authority/data-theme/EDUC
+										http://datos.gob.es/kos/sector-publico/sector/demografia|http://publications.europa.eu/resource/authority/data-theme/SOCI
+										http://datos.gob.es/kos/sector-publico/sector/deporte|http://publications.europa.eu/resource/authority/data-theme/EDUC
+										http://datos.gob.es/kos/sector-publico/sector/economia|http://publications.europa.eu/resource/authority/data-theme/ECON
+										http://datos.gob.es/kos/sector-publico/sector/educacion|http://publications.europa.eu/resource/authority/data-theme/EDUC
+										http://datos.gob.es/kos/sector-publico/sector/empleo|http://publications.europa.eu/resource/authority/data-theme/ECON
+										http://datos.gob.es/kos/sector-publico/sector/energia|http://publications.europa.eu/resource/authority/data-theme/ENER
+										http://datos.gob.es/kos/sector-publico/sector/hacienda|http://publications.europa.eu/resource/authority/data-theme/GOVE
+										http://datos.gob.es/kos/sector-publico/sector/industria|http://publications.europa.eu/resource/authority/data-theme/ECON
+										http://datos.gob.es/kos/sector-publico/sector/legislacion-justicia|http://publications.europa.eu/resource/authority/data-theme/JUST
+										http://datos.gob.es/kos/sector-publico/sector/medio-ambiente|http://publications.europa.eu/resource/authority/data-theme/ENVI
+										http://datos.gob.es/kos/sector-publico/sector/medio-rural-pesca|http://publications.europa.eu/resource/authority/data-theme/AGRI
+										http://datos.gob.es/kos/sector-publico/sector/salud|http://publications.europa.eu/resource/authority/data-theme/HEAL
+										http://datos.gob.es/kos/sector-publico/sector/sector-publico|http://publications.europa.eu/resource/authority/data-theme/GOVE
+										http://datos.gob.es/kos/sector-publico/sector/seguridad|http://publications.europa.eu/resource/authority/data-theme/JUST
+										http://datos.gob.es/kos/sector-publico/sector/sociedad-bienestar|http://publications.europa.eu/resource/authority/data-theme/SOCI
+										http://datos.gob.es/kos/sector-publico/sector/transporte|http://publications.europa.eu/resource/authority/data-theme/TRAN
+										http://datos.gob.es/kos/sector-publico/sector/turismo|http://publications.europa.eu/resource/authority/data-theme/ECON
+										http://datos.gob.es/kos/sector-publico/sector/urbanismo-infraestructuras|http://publications.europa.eu/resource/authority/data-theme/REGI
+										http://datos.gob.es/kos/sector-publico/sector/vivienda|http://publications.europa.eu/resource/authority/data-theme/REGI
+
+
+######################################################
+# File paths used to generate the catalog export RDF #
+######################################################
+
+rdf.export.folder.path = FULL_RDF_EXPORT_FOLDER_PATH
+# File path that stores the complete catalog
+rdf.export.filepath = %(rdf.export.folder.path)s/CATALOG_RDF_EXPORT_FILENAME
+# File path that stores the complete catalog to harvest in Europe
+rdf.export.edp.filepath = %(rdf.export.folder.path)s/CATALOG_RDF_EXPORT_FILENAME_EDP
+# File path for the complete EDP export.
+rdf.export.edp.full.filepath = %(rdf.export.folder.path)s/datosgobes_output_edp_full.rdf
+# File path for the open EDP export (legacy EDP location).
+rdf.export.edp.open.filepath = %(rdf.export.folder.path)s/datosgobes_output_edp.rdf
+# File path for the protected EDP export.
+rdf.export.edp.protected.filepath = %(rdf.export.folder.path)s/datosgobes_output_edp_protected.rdf
+# File path that stores the root catalog metadata
+rdf.export.root_catalog_template.filepath = %(rdf.export.folder.path)s/datosgobes_root_catalog.rdf
+# File path that stores the internal catalog metadata than contains all dataset harvesting with legacy NTI or added manually
+rdf.export.internal_subcatalog_template.filepath = %(rdf.export.folder.path)s/datosgobes_internal_subcatalog.rdf
+# File path that stores the metadata of all harvestng subcatalogs and that are stored in a rdf database
+rdf.export.subcatalogs.filepath = %(rdf.export.folder.path)s/subcatalogs.xml
+# File path that stores the metadata of all datasets and dataservices
+rdf.export.datasets_dataservices.filepath = %(rdf.export.folder.path)s/datasets_dataservices.xml
+# File path that stores the metadata of the rest of entities (distributions, agents, periods of time, ...)
+rdf.export.metadata.filepath = %(rdf.export.folder.path)s/metadata.xml
+
+rdf.export.edp.chars = ;
+
+#######################################################
+# Improve export #
+#######################################################
+rdf.export.file_name = datosgobes_output.rdf
+rdf.export.edp.file_name = datosgobes_output_edp.rdf
+rdf.export.edp.full.file_name = datosgobes_output_edp_full.rdf
+rdf.export.edp.open.file_name = datosgobes_output_edp.rdf
+rdf.export.edp.protected.file_name = datosgobes_output_edp_protected.rdf
+rdf.export.root_catalog_template.file_name = datosgobes_root_catalog.rdf
+rdf.export.internal_subcatalog_template.file_name = datosgobes_internal_subcatalog.rdf
+rdf.export.subcatalogs.file_name = subcatalogs.xml
+rdf.export.datasets_dataservices.file_name = datasets_dataservices.xml
+rdf.export.metadata.file_name = metadata.xml
+
+# working base directory
+rdf.export.working_base.path = %(ckanext-harvest.extension.path)s/public/export_rdf
+# temporary working base directory name
+rdf.export.folder_temp.path = %(rdf.export.working_base.path)s/temp
+# temporary working backup directory
+rdf.export.folder_backup.path = %(rdf.export.working_base.path)s/backup
+# temporary working final directory
+rdf.export.folder_final.path = %(rdf.export.working_base.path)s/final
+# number of backups to keep
+rdf.export.nums_files_backups = 5
+# Retention days of failed workdirs
+rdf.export.days_failed_workdirs = 2
+# compression enabled by default
+rdf.export.compresion_default = True
+# Send notification in case of error, if False send notification always
+rdf.export.mail_notification_send_only_on_error = False
+# Mail for notification purposes addresses, introduce email separated by comas
+rdf.export.mail_notification_to = EMAILS_NOTIFICATION_EXPORT
+# Xmllint validation enable/disable
+rdf.export.xmllint = True
+# Xmllint continue if and error happen
+rdf.export.xmllint_continue_if_error = True
+# Xmllint library
+rdf.export.xmllint_binary_path = xmllint
+# Xmllint timeout in seconds
+rdf.export.xmllint_timeout = 50
+# Riot validation enable/desable
+rdf.export.riot = True
+# Riot continue if and error happen
+rdf.export.riot_continue_if_error = True
+# Riot validate with --check
+rdf.export.riot_check = True
+# Riot library path
+rdf.export.riot_binary_path = /opt/apache-jena-5.0.0/bin/riot
+# Java binary launched by Riot. Default "java" uses PATH.
+# With Jena 5 and system Java 11, set a JDK 17+ absolute path here and
+# configure its JAVA_HOME below; e.g. /opt/jdk-17/bin/java.
+rdf.export.riot_java_binary_path = java
+# JAVA_HOME passed only to Riot; e.g. /opt/jdk-17.
+# Leave empty to remove inherited JAVA_HOME; Riot then uses configured Java binary or PATH.
+rdf.export.riot_java_home =
+# Riot timeout in seconds
+rdf.export.riot_timeout = 50
+
+# Per-profile settings. Override these values independently when required.
+rdf.export.internal.compression = %(rdf.export.compresion_default)s
+rdf.export.internal.mail_notification_send_only_on_error = %(rdf.export.mail_notification_send_only_on_error)s
+rdf.export.internal.xmllint = %(rdf.export.xmllint)s
+rdf.export.internal.xmllint_continue_if_error = %(rdf.export.xmllint_continue_if_error)s
+rdf.export.internal.riot = %(rdf.export.riot)s
+rdf.export.internal.riot_continue_if_error = %(rdf.export.riot_continue_if_error)s
+
+rdf.export.edp_full.compression = %(rdf.export.compresion_default)s
+rdf.export.edp_full.mail_notification_send_only_on_error = %(rdf.export.mail_notification_send_only_on_error)s
+rdf.export.edp_full.xmllint = %(rdf.export.xmllint)s
+rdf.export.edp_full.xmllint_continue_if_error = %(rdf.export.xmllint_continue_if_error)s
+rdf.export.edp_full.riot = %(rdf.export.riot)s
+rdf.export.edp_full.riot_continue_if_error = %(rdf.export.riot_continue_if_error)s
+
+rdf.export.edp_open.compression = %(rdf.export.compresion_default)s
+rdf.export.edp_open.mail_notification_send_only_on_error = %(rdf.export.mail_notification_send_only_on_error)s
+rdf.export.edp_open.xmllint = %(rdf.export.xmllint)s
+rdf.export.edp_open.xmllint_continue_if_error = %(rdf.export.xmllint_continue_if_error)s
+rdf.export.edp_open.riot = %(rdf.export.riot)s
+rdf.export.edp_open.riot_continue_if_error = %(rdf.export.riot_continue_if_error)s
+
+rdf.export.edp_protected.compression = %(rdf.export.compresion_default)s
+rdf.export.edp_protected.mail_notification_send_only_on_error = %(rdf.export.mail_notification_send_only_on_error)s
+rdf.export.edp_protected.xmllint = %(rdf.export.xmllint)s
+rdf.export.edp_protected.xmllint_continue_if_error = %(rdf.export.xmllint_continue_if_error)s
+rdf.export.edp_protected.riot = %(rdf.export.riot)s
+rdf.export.edp_protected.riot_continue_if_error = %(rdf.export.riot_continue_if_error)s
+
+#######################################################
+# Improve export #
+#######################################################
+
+
+#######################################################
+# Properties to generate the metadata of root catalog #
+#######################################################
+# Catalog uri (rdf:about property). Optional
+rdf.export.catalog.uriref = http://datos.gob.es
+
+# Catalog home page (foaf:homepage property). Mandatory
+rdf.export.catalog.homepage = http://datos.gob.es
+
+# Catalog title (dct:title property). Mandatory at least without language
+rdf.export.catalog.title = datos.gob.es
+#rdf.export.catalog.title_en =
+#rdf.export.catalog.title_es =
+#rdf.export.catalog.title_gl =
+#rdf.export.catalog.title_eu =
+#rdf.export.catalog.title_ca =
+
+# Catalog description (dct:description property). Mandatory at least without language
+rdf.export.catalog.description = El catálogo de datos permite acceder, desde un único punto, a los distintos sitios web y recursos del sector público español que ofrecen información pública reutilizable. Los datos están a disposición de los usuarios organizados y estructurados por formatos y temas, entre otros criterios.
+rdf.export.catalog.description_es = El catálogo de datos permite acceder, desde un único punto, a los distintos sitios web y recursos del sector público español que ofrecen información pública reutilizable. Los datos están a disposición de los usuarios organizados y estructurados por formatos y temas, entre otros criterios.
+#rdf.export.catalog.description_en =
+#rdf.export.catalog.description_gl =
+#rdf.export.catalog.description_ca =
+#rdf.export.catalog.description_eu =
+
+# List of catalog theme taxonomies URIs separated by commas (dcat:themeTaxonomy property). Mandatory
+rdf.export.catalog.themeTaxonomy = http://datos.gob.es/kos/sector-publico/sector,http://inspire.ec.europa.eu/theme
+
+# List of catalog spatial coverage URIs separated by commas (dct:spatial property). Mandatory
+rdf.export.catalog.spatial = http://datos.gob.es/recurso/sector-publico/territorio/Pais/España
+
+# List of catalog authors separated by different lines. Each author has <author_uri>|<author_name>|<author_identifier> (dcat:creator property). Mandatory
+# If author_uri is a uri of datos.gob organization taxonomies, name or identifier will be ignored
+rdf.export.catalog.creator = http://datos.gob.es/recurso/sector-publico/org/Organismo/E05068901||
+#							 https://datos.gob.es/catalog/autor/persona-001|Nombre y apellidos de la persona 001|NIF persona 001
+#							 https://datos.gob.es/catalog/autor/organizacion-001|Nombre de la organización 001|DIR3 o CIF de la organización 001
+
+# Catalog rights web page (dct:rights property). Optional
+rdf.export.catalog.rights = http://datos.gob.es/declaracion-derechos
+
+# Catalog license web page (dct:license property). Mandatory
+rdf.export.catalog.license = http://datos.gob.es/aviso-legal
+
+# Catalog publisher URI. It must be a URI of datos.gob organization taxonomy (dct:publisher property). Mandatory
+rdf.export.catalog.publisher = http://datos.gob.es/recurso/sector-publico/org/Organismo/E05068901
+
+# Catalog creation date (dct:issued property). Mandatory
+rdf.export.catalog.issued = 2011-10-24
+
+##################################################################################################################
+# Properties to generate the metadata of internal catalog (dataset harvesting with legacy NTI or added manually) #
+##################################################################################################################
+# Catalog uri (rdf:about property). Mandatory
+rdf.export.subcatalog.uriref = http://datos.gob.es/subcatalog
+
+# Catalog home page (foaf:homepage property). Mandatory
+rdf.export.subcatalog.homepage = %(rdf.export.catalog.homepage)s
+
+# Catalog title (dct:title property). Mandatory at least without language
+rdf.export.subcatalog.title = subcatalog.datos.gob.es
+
+# Catalog description (dct:description property). Mandatory at least without language
+rdf.export.subcatalog.description = El subcatálogo de datos de datos.gob.
+
+# List of catalog theme taxonomies URIs separated by commas (dcat:themeTaxonomy property). Mandatory
+rdf.export.subcatalog.themeTaxonomy =  %(rdf.export.catalog.themeTaxonomy)s
+
+# List of catalog spatial coverage URIs separated by commas (dct:spatial property). Mandatory
+rdf.export.subcatalog.spatial =  %(rdf.export.catalog.spatial)s
+
+# List of catalog authors separated by different lines. Each author has <author_uri>|<author_name>|<author_identifier> (dcat:creator property). Mandatory
+# If author_uri is a uri of datos.gob organization taxonomies, name or identifier will be ignored
+rdf.export.subcatalog.creator =  %(rdf.export.catalog.creator)s
+
+# Catalog rights web page (dct:rights property). Optional
+rdf.export.subcatalog.rights =  %(rdf.export.catalog.rights)s
+
+# Catalog license web page (dct:license property). Mandatory
+rdf.export.subcatalog.license =  %(rdf.export.catalog.license)s
+
+# Catalog publisher URI. It must be a URI of datos.gob organization taxonomy (dct:publisher property). Mandatory
+rdf.export.subcatalog.publisher =  %(rdf.export.catalog.publisher)s
+
+# Catalog creation date (dct:issued property). Mandatory
+rdf.export.subcatalog.issued =  %(rdf.export.catalog.issued)s
+
+# EDP open export metadata; defaults inherit the complete catalog metadata.
+rdf.export.edp.open.catalog.uriref = %(rdf.export.catalog.uriref)s
+rdf.export.edp.open.catalog.homepage = %(rdf.export.catalog.homepage)s
+rdf.export.edp.open.catalog.title = %(rdf.export.catalog.title)s
+rdf.export.edp.open.catalog.description = %(rdf.export.catalog.description)s
+rdf.export.edp.open.catalog.description_es = %(rdf.export.catalog.description_es)s
+rdf.export.edp.open.catalog.themeTaxonomy = %(rdf.export.catalog.themeTaxonomy)s
+rdf.export.edp.open.catalog.spatial = %(rdf.export.catalog.spatial)s
+rdf.export.edp.open.catalog.creator = %(rdf.export.catalog.creator)s
+rdf.export.edp.open.catalog.rights = %(rdf.export.catalog.rights)s
+rdf.export.edp.open.catalog.license = %(rdf.export.catalog.license)s
+rdf.export.edp.open.catalog.publisher = %(rdf.export.catalog.publisher)s
+rdf.export.edp.open.catalog.issued = %(rdf.export.catalog.issued)s
+rdf.export.edp.open.subcatalog.uriref = %(rdf.export.subcatalog.uriref)s
+rdf.export.edp.open.subcatalog.homepage = %(rdf.export.subcatalog.homepage)s
+rdf.export.edp.open.subcatalog.title = %(rdf.export.subcatalog.title)s
+rdf.export.edp.open.subcatalog.description = %(rdf.export.subcatalog.description)s
+rdf.export.edp.open.subcatalog.themeTaxonomy = %(rdf.export.subcatalog.themeTaxonomy)s
+rdf.export.edp.open.subcatalog.spatial = %(rdf.export.subcatalog.spatial)s
+rdf.export.edp.open.subcatalog.creator = %(rdf.export.subcatalog.creator)s
+rdf.export.edp.open.subcatalog.rights = %(rdf.export.subcatalog.rights)s
+rdf.export.edp.open.subcatalog.license = %(rdf.export.subcatalog.license)s
+rdf.export.edp.open.subcatalog.publisher = %(rdf.export.subcatalog.publisher)s
+rdf.export.edp.open.subcatalog.issued = %(rdf.export.subcatalog.issued)s
+
+# EDP protected export metadata; defaults inherit the complete catalog metadata.
+rdf.export.edp.protected.catalog.uriref = %(rdf.export.catalog.uriref)s
+rdf.export.edp.protected.catalog.homepage = %(rdf.export.catalog.homepage)s
+rdf.export.edp.protected.catalog.title = %(rdf.export.catalog.title)s
+rdf.export.edp.protected.catalog.description = %(rdf.export.catalog.description)s
+rdf.export.edp.protected.catalog.description_es = %(rdf.export.catalog.description_es)s
+rdf.export.edp.protected.catalog.themeTaxonomy = %(rdf.export.catalog.themeTaxonomy)s
+rdf.export.edp.protected.catalog.spatial = %(rdf.export.catalog.spatial)s
+rdf.export.edp.protected.catalog.creator = %(rdf.export.catalog.creator)s
+rdf.export.edp.protected.catalog.rights = %(rdf.export.catalog.rights)s
+rdf.export.edp.protected.catalog.license = %(rdf.export.catalog.license)s
+rdf.export.edp.protected.catalog.publisher = %(rdf.export.catalog.publisher)s
+rdf.export.edp.protected.catalog.issued = %(rdf.export.catalog.issued)s
+rdf.export.edp.protected.subcatalog.uriref = %(rdf.export.subcatalog.uriref)s
+rdf.export.edp.protected.subcatalog.homepage = %(rdf.export.subcatalog.homepage)s
+rdf.export.edp.protected.subcatalog.title = %(rdf.export.subcatalog.title)s
+rdf.export.edp.protected.subcatalog.description = %(rdf.export.subcatalog.description)s
+rdf.export.edp.protected.subcatalog.themeTaxonomy = %(rdf.export.subcatalog.themeTaxonomy)s
+rdf.export.edp.protected.subcatalog.spatial = %(rdf.export.subcatalog.spatial)s
+rdf.export.edp.protected.subcatalog.creator = %(rdf.export.subcatalog.creator)s
+rdf.export.edp.protected.subcatalog.rights = %(rdf.export.subcatalog.rights)s
+rdf.export.edp.protected.subcatalog.license = %(rdf.export.subcatalog.license)s
+rdf.export.edp.protected.subcatalog.publisher = %(rdf.export.subcatalog.publisher)s
+rdf.export.edp.protected.subcatalog.issued = %(rdf.export.subcatalog.issued)s
+
+[csv.export]
+# This section contains properties used to export the catalog in CSV.
+# Filepath of files used to export catalog CSV
+csv.export.columns.filepath = /var/lib/ckan/default/src/ckanext-dge-harvest/ckanext/dge_harvest/commands/columns.json
+csv.export.filepath = FULL_CSV_EXPORT_FILE_PATH/datosgobes.csv

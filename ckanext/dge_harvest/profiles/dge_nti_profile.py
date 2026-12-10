@@ -20,9 +20,7 @@
 
 import logging
 
-import traceback as tb
 import re
-import traceback
 import sys
 import json
 import iso8601
@@ -43,6 +41,7 @@ from ckanext.dcat.exceptions import RDFParserException
 from ..constants.constants import ConfigConstants, CommonPackageConstants
 from ..constants.nti_constants import NTIPrefixConstants, NTICatalogConstants, NTIDatasetConstants, NTIHarvesterConstants
 from .. import helpers as dhh
+from ..utils import get_entity_classifier
 from .base_profile import DGEProfile
 from .base_profile_parse_utils_base import BaseProfileParseUtilsBase
 
@@ -225,7 +224,6 @@ class DGENTIProfile(DGEProfile):
                         exception=exception,
                     )
                 )
-                log.info(f"{method_log_prefix} Adding catalog_warning... {warningmsg}")
             elif not isCatalog and warningmsg not in self.dataset_warnings:
                 self.dataset_warnings.append(warningmsg)
                 self.dataset_warning_details.append(
@@ -239,7 +237,6 @@ class DGENTIProfile(DGEProfile):
                         exception=exception,
                     )
                 )
-                log.info(f"{method_log_prefix} Adding dataset_warning... {warningmsg}")
 
     def _add_errormsg(
         self,
@@ -273,7 +270,6 @@ class DGENTIProfile(DGEProfile):
                         exception=exception,
                     )
                 )
-                log.info(f"{method_log_prefix} Adding catalog_error... {errormsg}")
             elif not isCatalog and errormsg not in self.dataset_errors:
                 self.dataset_errors.append(errormsg)
                 self.dataset_error_details.append(
@@ -287,7 +283,6 @@ class DGENTIProfile(DGEProfile):
                         exception=exception,
                     )
                 )
-                log.info(f"{method_log_prefix} Adding dataset_error... {errormsg}")
 
     def _time_interval_coverage(self, interval):
         '''
@@ -307,7 +302,6 @@ class DGENTIProfile(DGEProfile):
         format is not as expected
         '''
         method_log_prefix = f'[{type(self).__name__}][_time_interval_coverage]'
-        log.debug(f"{method_log_prefix} Init method. Input: interval={interval}")
         start_date = end_date = None
         start_date_type = end_date_type = None
         final_start_date = final_end_date = None
@@ -431,10 +425,8 @@ class DGENTIProfile(DGEProfile):
                         errormsgs.append(NTIHarvesterConstants.UNEXPECTED_DEFINITION)
         except:
             errormsgs.append(NTIHarvesterConstants.UNEXPECTED_DEFINITION)
-            log.debug(traceback.format_exc())
         if len(errormsgs) > 0:
             raise RDFParserException(", ".join(errormsgs))
-        log.debug(f"{method_log_prefix} End method. Returns start_date={start_date}, end_date={end_date}")
         return start_date, end_date
 
     def _object_value(self, subject, predicate):
@@ -488,7 +480,6 @@ class DGENTIProfile(DGEProfile):
              - list of wrong languages or []
         '''
         method_log_prefix = f'[{type(self).__name__}][_get_languages]'
-        log.debug(f"{method_log_prefix} Init method. Input: data_ref={data_ref}")
         languages = []
         wrong_languages = []
         if data_ref:
@@ -511,7 +502,6 @@ class DGENTIProfile(DGEProfile):
                         wrong_languages.append(language)
                     elif language not in languages:
                         languages.append(language)
-        log.debug(f"{method_log_prefix} End method. Returns languages={languages}, wrong_languages={wrong_languages}")
         return languages, wrong_languages
 
     def _get_field_translates(self, catalog_languages, subject, predicate, required, field_name, isCatalog,
@@ -530,8 +520,6 @@ class DGENTIProfile(DGEProfile):
         do not found
         '''
         method_log_prefix = f'[{type(self).__name__}][_get_field_translates]'
-        log.debug(
-            f"{method_log_prefix} Init method. Inputs: catalog_languages={catalog_languages}, subject={subject}, predicate={predicate}, required={required}, field_name={field_name}, isCatalog={isCatalog}, prefix_msg={prefix_msg if prefix_msg else ''}")
         if (field_name is None):
             field_name = predicate
         result = None
@@ -674,7 +662,6 @@ class DGENTIProfile(DGEProfile):
                 if len(error_msgs) > 0:
                     message = "; ".join(error_msgs)
                     self._add_errormsg(message, isCatalog, prefix_msg)
-        log.debug(f"{method_log_prefix} End method. Returns {result}")
         return result
 
     def _get_dataset_title(self, translated_titles, default_catalog_language):
@@ -689,7 +676,6 @@ class DGENTIProfile(DGEProfile):
         ckan.locale_default, default_catalog_language and ckan.locale_order
         '''
         method_log_prefix = f'[{type(self).__name__}][_get_dataset_title]'
-        log.debug(f"{method_log_prefix} Init method. Inputs: translated_titles={translated_titles}, default_catalog_language={default_catalog_language if default_catalog_language else 'None'}")
         result = None
         if translated_titles is not None and len(translated_titles) == 1:
             values = list(translated_titles.values())
@@ -706,7 +692,6 @@ class DGENTIProfile(DGEProfile):
                     if locale is not None and locale in translated_titles:
                         result = translated_titles[locale]
                         break
-        log.debug(f"{method_log_prefix} End method. Returns {result}")
         return result
 
     def _check_theme_in_theme_taxonomy(self, theme=None, theme_taxonomy_list=[]):
@@ -750,10 +735,8 @@ class DGENTIProfile(DGEProfile):
         actual_field = None
         dataset_license_tmp = ''
         self._initialize_parse_utils()
-        
 
         try:
-            log.debug(f'{method_log_prefix} Init method.')
 
             locales_offered = self._get_ckan_locales_offered()
             default_locale = self._get_ckan_default_locale()
@@ -781,9 +764,14 @@ class DGENTIProfile(DGEProfile):
                                                                                            {})
                 del dataset_dict[NTICatalogConstants.KEY_CATALOG_AVAILABLE_DATA]
 
-            log.debug(f'{method_log_prefix} Inputs: dataset_dict={dataset_dict}, dataset_ref={dataset_ref}')
             dataset_dict[NTIDatasetConstants.KEY_EXTRAS] = []
             dataset_dict[CommonPackageConstants.KEY_EXTRAS].append({'key': CommonPackageConstants.KEY_EXTRAS_APPLICATION_PROFILE, 'value': CommonPackageConstants.KEY_EXTRAS_APPLICATION_PROFILE_NTI_VALUE})
+            dataset_dict[CommonPackageConstants.KEY_EXTRAS_EDITORIAL_NOTE] = get_entity_classifier(
+                CommonPackageConstants.KEY_TYPE_DATASET_VALUE,
+                CommonPackageConstants.KEY_EXTRAS_APPLICATION_PROFILE_NTI_VALUE,
+                None,
+                None,
+            )
             dataset_dict[CommonPackageConstants.KEY_EXTRAS].append({'key': CommonPackageConstants.KEY_EXTRAS_HVD, 'value': False})
             dataset_dict[NTIDatasetConstants.KEY_RESOURCES] = []
             dataset_dict[NTIDatasetConstants.KEY_TYPE] = CommonPackageConstants.KEY_TYPE_DATASET_VALUE
@@ -812,32 +800,29 @@ class DGENTIProfile(DGEProfile):
 
             if do_parsing:
 
-                log.debug(f"{method_log_prefix} Parsing dataset DCT.title...")
+                # Name (dct:title) - required, multiple -- multilanguage
                 actual_field = NTIDatasetConstants.METADATA_DATASET_TITLE
                 dataset_dict[NTIDatasetConstants.KEY_TITLE] = ''
                 translates = self._get_field_translates(catalog_language, dataset_ref, DCT.title, True, actual_field,
                                                         isCatalog)
                 if translates:
                     dataset_dict[NTIDatasetConstants.KEY_DATASET_TITLE_TRANSLATED] = translates
+                    # CKAN title - required, single
                     title = self._get_dataset_title(
                         translates, default_catalog_language)
-                    log.debug(f"{method_log_prefix} Title ckan={title}")
                     if title is None or len(title) == 0:
                         log.warning(NTIHarvesterConstants.UNEXPECTED_EMPTY_VALUE.format(NTIDatasetConstants.METADATA_DATASET_CKAN_TITLE))
                     else:
                         dataset_dict[NTIDatasetConstants.KEY_TITLE] = title
-                log.debug(f"{method_log_prefix} Parsed dataset DCT.title...{dataset_dict.get(NTIDatasetConstants.KEY_DATASET_TITLE_TRANSLATED, 'None')}")
-                log.debug(f"{method_log_prefix} Parsed dataset DCT.title(CKAN)...{dataset_dict.get(NTIDatasetConstants.KEY_TITLE, 'None')}")
 
-                log.debug(f"{method_log_prefix} Parsing dataset DCT.description...")
+                # Description (dct:description) - required, multiple -- multilanguage
                 actual_field = NTIDatasetConstants.METADATA_DATASET_DESCRIPTION
                 translates = self._get_field_translates(catalog_language, dataset_ref, DCT.description, True,
                                                         actual_field, isCatalog)
                 if translates:
                     dataset_dict[NTIDatasetConstants.KEY_DATASET_DESCRIPTION] = translates
-                log.debug(f"{method_log_prefix} Parsed dataset DCT.description...{dataset_dict.get(NTIDatasetConstants.KEY_DATASET_DESCRIPTION, 'None')}")
 
-                log.debug(f"{method_log_prefix} Parsing dataset DCAT.theme...")
+                # Theme (dcat:theme) - required, multiple
                 actual_field = NTIDatasetConstants.METADATA_DATASET_THEME
                 themes = self._object_value_list(dataset_ref, DCAT.theme)
                 finalThemes = []
@@ -880,8 +865,8 @@ class DGENTIProfile(DGEProfile):
                                            isCatalog)
                 else:
                     self._add_errormsg(NTIHarvesterConstants.REQUIRED_FIELD_NOT_FOUND.format(actual_field), isCatalog)
-                log.debug(f"{method_log_prefix} Parsed dataset DCAT.theme...{dataset_dict.get(NTIDatasetConstants.KEY_DATASET_THEME, 'None')}")
-                log.debug(f"{method_log_prefix} Parsing dataset DCAT.keyword...")
+
+                # Tags (dcat:keyword) - optional, multiple
                 metadata = DCAT.keyword
                 if not self._are_literal_objects(dataset_ref, metadata):
                     self._add_errormsg(NTIHarvesterConstants.REQUIRED_LITERAL_OBJECTS.format(metadata), False)
@@ -897,9 +882,8 @@ class DGENTIProfile(DGEProfile):
                         for wrong_name in wrong_names:
                             self._add_warningmsg(
                                 NTIHarvesterConstants.UNEXPECTED_KEYWORD_FORMAT.format(NTIDatasetConstants.METADATA_DATASET_KEYWORD, wrong_name), isCatalog)
-                log.debug(f"{method_log_prefix} Parsed dataset DCAT.keywords...{dataset_dict.get(NTIDatasetConstants.KEY_DATASET_MULTILINGUAL_TAGS, 'None')}")
 
-                log.debug(f"{method_log_prefix} Parsing dataset DCT.identifier...")
+                # Identifier (dct:identifier) -  optional, multiple
                 actual_field = NTIDatasetConstants.METADATA_DATASET_IDENTIFIER
                 dataset_dict[NTIDatasetConstants.KEY_DATASET_IDENTIFIER] = ''
                 try:
@@ -911,11 +895,8 @@ class DGENTIProfile(DGEProfile):
                             self._add_errormsg(NTIHarvesterConstants.WRONG_URI.format(actual_field, dsIdentifier), isCatalog)
                 except RDFParserException as e:
                     self._add_errormsg(NTIHarvesterConstants.FIELD_PLUS_MESSAGE.format(actual_field, str(e)), isCatalog, exception=e)
-                    log.exception(traceback.format_exc())
-                log.debug(f"{method_log_prefix} Parsed dataset DCT.identifier...{dataset_dict.get(NTIDatasetConstants.KEY_DATASET_IDENTIFIER, 'None')}")
 
                 # Creation date (dct:issued) - optional, single
-                log.debug(f"{method_log_prefix} Parsing dataset DCT.issued...")
                 actual_field = NTIDatasetConstants.METADATA_DATASET_ISSUED
                 try:
                     cDate, cType = self._object_value_datatype(
@@ -926,11 +907,8 @@ class DGENTIProfile(DGEProfile):
                             cDate, cType)
                 except RDFParserException as e:
                     self._add_errormsg(NTIHarvesterConstants.FIELD_PLUS_MESSAGE.format(actual_field, str(e)), isCatalog, exception=e)
-                    log.debug(traceback.format_exc())
-                log.debug(f"{method_log_prefix} Parsed dataset DCT.issued...{dataset_dict.get(NTIDatasetConstants.KEY_DATASET_ISSUED_DATE, 'None')}")
 
                 # Date of last update (dct:modified) - optional, single
-                log.debug(f"{method_log_prefix} Parsing dataset DCT.modified...")
                 actual_field = NTIDatasetConstants.METADATA_DATASET_MODIFIED
                 try:
                     uDate, uType = self._object_value_datatype(
@@ -941,10 +919,8 @@ class DGENTIProfile(DGEProfile):
                             uDate, uType)
                 except RDFParserException as e:
                     self._add_errormsg(NTIHarvesterConstants.FIELD_PLUS_MESSAGE.format(actual_field, str(e)), isCatalog, exception=e)
-                    log.debug(traceback.format_exc())
-                log.debug(f"{method_log_prefix} Parsed dataset DCT.modified...{dataset_dict.get(NTIDatasetConstants.KEY_DATASET_MODIFIED_DATE, 'None')}")
 
-                log.debug(f"{method_log_prefix} Parsing dataset DCT.accrualPeriodicity...")
+                # Update frequency (dct:accrualPeriodicity) - optional, single
                 actual_field = NTIDatasetConstants.METADATA_DATASET_ACCRUAL_PERIODICITY
                 try:
                     f_type, f_value, f_uri = self.base_parse_utils._get_frequency(dataset_ref, DCT.accrualPeriodicity)
@@ -956,10 +932,8 @@ class DGENTIProfile(DGEProfile):
                             self._add_warningmsg(NTIHarvesterConstants.RECEIVED_VALUE.format(actual_field, f_value), isCatalog)
                 except RDFParserException as e:
                     self._add_errormsg(NTIHarvesterConstants.FIELD_PLUS_MESSAGE.format(actual_field, str(e)), isCatalog, exception=e)
-                    log.debug(traceback.format_exc())
-                log.debug(f"{method_log_prefix} Parsed dataset DCT.accrualPeriodicity...{dataset_dict.get(NTIDatasetConstants.KEY_DATASET_FREQUENCY, 'None')}")
 
-                log.debug(f"{method_log_prefix} Parsing dataset DC.language and DCT.language...")
+                # Languages (dc:language) - Optional, multiple
                 actual_field = NTIDatasetConstants.METADATA_DATASET_LANGUAGE
                 languages, wrong_languages = self._get_languages(dataset_ref)
                 langs = False
@@ -987,10 +961,8 @@ class DGENTIProfile(DGEProfile):
                     else:
                         self._add_warningmsg(NTIHarvesterConstants.NO_LANGUAGES.format(
                             actual_field, locales_offered), isCatalog)
-                log.debug(f"{method_log_prefix} Parsed dataset DC.language and DCT.language...{dataset_dict.get(NTIDatasetConstants.KEY_DATASET_LANGUAGE, 'None')}")
 
                 # Publisher (dct:publisher) - required, single
-                log.debug(f"{method_log_prefix} Parsing dataset DCT.publisher...")
                 actual_field = NTIDatasetConstants.METADATA_DATASET_PUBLISHER
                 try:
                     publisher = self._strip_value(
@@ -1013,11 +985,8 @@ class DGENTIProfile(DGEProfile):
                                     isCatalog)
                 except RDFParserException as e:
                     self._add_errormsg(NTIHarvesterConstants.FIELD_PLUS_MESSAGE.format(actual_field, str(e)), isCatalog, exception=e)
-                    log.debug(traceback.format_exc())
-                log.debug(f"{method_log_prefix} Parsed dataset DCT.publisher...{dataset_dict.get(NTIDatasetConstants.KEY_PUBLISHER_ID_MINHAP, 'None')}")
 
                 # License (dct:license) - required, single
-                log.debug(f"{method_log_prefix} Parsing dataset DCT.license...")
                 actual_field = NTIDatasetConstants.METADATA_DATASET_LICENSE
                 try:
                     license = self._strip_value(
@@ -1030,11 +999,8 @@ class DGENTIProfile(DGEProfile):
                                 actual_field, license), isCatalog)
                 except RDFParserException as e:
                     self._add_errormsg(f"{actual_field}: {str(e)}", isCatalog, exception=e)
-                    log.debug(traceback.format_exc())
-                log.debug(f"{method_log_prefix} Parsed dataset DCT.license...{dataset_dict.get(NTIDatasetConstants.KEY_DATASET_LICENSE, 'None')}")
 
                 # Spatial coverage (dct:spatial) - optional, multiple
-                log.debug(f"{method_log_prefix} Parsing dataset DCT.spatial...")
                 actual_field = NTIDatasetConstants.METADATA_DATASET_SPATIAL
                 spatials = self._object_value_list(dataset_ref, DCT.spatial)
                 if (spatials):
@@ -1065,10 +1031,8 @@ class DGENTIProfile(DGEProfile):
                     if warnSpatials and len(warnSpatials) > 0:
                         self._add_warningmsg(NTIHarvesterConstants.VALUE_NO_CASE_SENSITIVE.format(actual_field, ", ".join(warnSpatials)),
                                              isCatalog)
-                log.debug(f"{method_log_prefix} Parsed dataset DCT.spatial...{dataset_dict.get(NTIDatasetConstants.KEY_DATASET_SPATIAL, 'None')}")
 
                 # Temporal coverage - (dct:temporal) - optional, multiple
-                log.debug(f"{method_log_prefix} Parsing dataset DCT.temporal...")
                 actual_field = NTIDatasetConstants.METADATA_DATASET_TEMPORAL
                 temporals = self._object_value_list(dataset_ref, DCT.temporal)
                 index = 1
@@ -1088,10 +1052,8 @@ class DGENTIProfile(DGEProfile):
                 except RDFParserException as e:
                     self._add_errormsg(
                         NTIHarvesterConstants.FIELD_PLUS_MESSAGE.format(actual_field, (str(e) if hasattr(e, 'message') else e)), isCatalog, exception=e)
-                log.debug(f"{method_log_prefix} Parsed dataset DCT.temporal...{dataset_dict.get(NTIDatasetConstants.KEY_DATASET_TEMPORAL_COVERAGE, 'None')}")
 
                 # Validity of resource (dct:valid) - optional, single
-                log.debug(f"{method_log_prefix} Parsing dataset DCT.valid...")
                 actual_field = NTIDatasetConstants.METADATA_DATASET_VALID
                 try:
                     vDate, vType = self._object_value_datatype(
@@ -1102,11 +1064,8 @@ class DGENTIProfile(DGEProfile):
                             vDate, vType)
                 except RDFParserException as e:
                     self._add_errormsg(NTIHarvesterConstants.FIELD_PLUS_MESSAGE.format(actual_field, str(e)), isCatalog, exception=e)
-                log.debug(
-                    f"{method_log_prefix} Parsed dataset DCT.valid...{dataset_dict.get(NTIDatasetConstants.KEY_DATASET_VALID, 'None')}")
 
                 # References (dct:references) - optional, multiple
-                log.debug(f"{method_log_prefix} Parsing dataset DCT.references...")
                 actual_field = NTIDatasetConstants.METADATA_DATASET_REFERENCES
                 references = self._object_value_list(
                     dataset_ref, DCT.references)
@@ -1121,13 +1080,9 @@ class DGENTIProfile(DGEProfile):
                                 self._add_errormsg(NTIHarvesterConstants.WRONG_URL.format(
                                     actual_field, reference), isCatalog)
                     if referenceList and len(referenceList) > 0:
-                        log.debug(
-                            f'[multiple_url_encode] referenceList and len(referenceList) > 0 "{reference}"')
                         dataset_dict[NTIDatasetConstants.KEY_DATASET_REFERENCE] = referenceList
-                log.debug(f"{method_log_prefix} Parsed dataset DCT.references...{dataset_dict.get(NTIDatasetConstants.KEY_DATASET_REFERENCE, 'None')}")
 
                 # Normative (dct:conformsTo) - optional, multiple
-                log.debug(f"{method_log_prefix} Parsing dataset DCT.conformsTo...")
                 actual_field = NTIDatasetConstants.METADATA_DATASET_CONFORMS_TO
                 conformsTos = self._object_value_list(dataset_ref, DCT.conformsTo)
                 if (conformsTos):
@@ -1142,13 +1097,11 @@ class DGENTIProfile(DGEProfile):
                                     actual_field, conformsTo), isCatalog)
                     if conformsToList and len(conformsToList) > 0:
                         dataset_dict[NTIDatasetConstants.KEY_DATASET_NORMATIVE] = conformsToList
-                log.debug(f"{method_log_prefix} Parsed dataset DCT.conformsTo...{dataset_dict.get(NTIDatasetConstants.KEY_DATASET_NORMATIVE, 'None')}")
 
                 # Visibilidad (New extra associated to package field private. It must be 'publico' in harvested datasets)
                 dataset_dict[NTIDatasetConstants.KEY_DATASET_VISIBILIDAD] = NTIDatasetConstants.VALUE_DATASET_VISIBILIDAD
                 
                 # Distributions/Resources (dct:distribution) - required, multiple
-                log.debug(f"{method_log_prefix} Parsing dataset DCAT.distribution...")
                 actual_field = NTIDatasetConstants.METADATA_DATASET_DISTRIBUTION
                 numDistributions = 0
                 for distribution in self._distributions(dataset_ref):
@@ -1165,7 +1118,6 @@ class DGENTIProfile(DGEProfile):
                             prefix_msg = prefix_msg
                         )
                         # Identifier (dct:identifier) - optional, single
-                        log.debug(f"{method_log_prefix} Parsing distribution DCT.identifier...")
                         actual_field = NTIDatasetConstants.METADATA_DISTRIBUTION_IDENTIFIER
                         
                         # The import fails if resource_dict[NTIDatasetConstants.KEY_DATASET_RESOURCE_IDENTIFIER]
@@ -1200,30 +1152,25 @@ class DGENTIProfile(DGEProfile):
                                 resource_uri=str(distribution),
                                 scope="distribution", exception=e
                             )
-                            log.debug(traceback.format_exc())
-                        log.debug(f"{method_log_prefix} Parsed distribution DCT.identifier...{resource_dict.get(NTIDatasetConstants.KEY_DATASET_RESOURCE_IDENTIFIER, 'None')}")
 
                         # name (dct:title) - optional, multiple -- multilanguage
-                        log.debug(f"{method_log_prefix} Parsing distribution DCT.title with langs...")
                         actual_field = NTIDatasetConstants.METADATA_DISTRIBUTION_TITLE
                         translates = self._get_field_translates(catalog_language, distribution, DCT.title, False,
                                                                 actual_field, isCatalog, prefix_msg)
                         if translates is not None:
                             resource_dict[NTIDatasetConstants.KEY_DATASET_RESOURCE_NAME_TRANSLATED] = json.dumps(
                                 translates)
-                        log.debug(f"{method_log_prefix} Parsed distribution DCT.title...{resource_dict.get(NTIDatasetConstants.KEY_DATASET_RESOURCE_NAME_TRANSLATED, 'None')}")
 
                         # access url (dcat:accessURL) - required, single
-                        log.debug(f"{method_log_prefix} Parsing distribution DCAT.accesURL...")
                         actual_field = NTIDatasetConstants.METADATA_DISTRIBUTION_ACCESS_URL
                         try:
                             durl = self._strip_value(
                                 self._object_value(distribution, DCAT.accessURL))
                             if not self._check_empty_field(durl, actual_field, isCatalog, True, False, prefix_msg):
                                 if dhh.dge_harvest_is_url(durl):
+                                    # Storing url in resource field `url` and extra `access_url`
                                     resource_dict[NTIDatasetConstants.KEY_DATASET_RESOURCE_ACCESS_URL] = durl
                                     resource_dict[NTIDatasetConstants.KEY_DATASET_RESOURCE_EXTRA_ACCESS_URL] = [durl]
-                                    log.debug(f"{durl} Ascii code distribution DCAT.accesURL...")
                                 else:
                                     self._add_errormsg(
                                         NTIHarvesterConstants.WRONG_URL.format(actual_field, durl),
@@ -1240,11 +1187,8 @@ class DGENTIProfile(DGEProfile):
                                 resource_uri=str(distribution),
                                 scope="distribution", exception=e
                             )
-                            log.debug(traceback.format_exc())
-                        log.debug(f"{method_log_prefix} Parsed distribution DCAT.accessURL...{resource_dict.get(NTIDatasetConstants.KEY_DATASET_RESOURCE_ACCESS_URL, 'None')}")
 
                         # distribution format (dcat:mediaType) - required, single
-                        log.debug(f"{method_log_prefix} Parsing distribution DCAT.mediaType...")
                         actual_field = NTIDatasetConstants.METADATA_DISTRIBUTION_MEDIA_TYPE
                         normalize_ckan_format = config.get(
                             'ckanext.dcat.normalize_ckan_format', True)
@@ -1282,10 +1226,8 @@ class DGENTIProfile(DGEProfile):
                                 resource_uri=str(distribution),
                                 scope="distribution",
                             )
-                        log.debug(f"{method_log_prefix} Parsed distribution DCT.mediaType...{resource_dict.get(NTIDatasetConstants.KEY_DATASET_RESOURCE_FORMAT, 'None')}")
 
                         # distribution size (dcat:byteSize) - optional, single
-                        log.debug(f"{method_log_prefix} Parsing distribution DCAT.byteSize...")
                         actual_field = NTIDatasetConstants.METADATA_DISTRIBUTION_BYTE_SIZE
                         try:
                             size = self._object_value_int(
@@ -1298,11 +1240,8 @@ class DGENTIProfile(DGEProfile):
                                 resource_uri=str(distribution),
                                 scope="distribution",
                             )
-                            log.debug(traceback.format_exc())
-                        log.debug(f"{method_log_prefix} Parsed distribution DCT.byteSize...{resource_dict.get(NTIDatasetConstants.KEY_DATASET_RESOURCE_BYTE_SIZE, 'None')}")
 
                         # relation (dct:relation) - optional, multiple
-                        log.debug(f"{method_log_prefix} Parsing distribution DCT.relation...")
                         actual_field = NTIDatasetConstants.METADATA_DISTRIBUTION_RELATION
                         dRelations = self.g.objects(distribution, DCT.relation)
                         resource_relations = []
@@ -1337,11 +1276,9 @@ class DGENTIProfile(DGEProfile):
                                             resource_uri=str(distribution),
                                             scope="distribution", exception=e,
                                         )
-                                        log.debug(traceback.format_exc())
                         if len(resource_relations) > 0:
                             resource_dict[NTIDatasetConstants.KEY_DATASET_RESOURCE_RELATION] = resource_relations
                         dataset_dict[NTIDatasetConstants.KEY_RESOURCES].append(resource_dict)
-                        log.debug(f"{method_log_prefix} Parsed distribution DCT.relation...{resource_dict.get(NTIDatasetConstants.KEY_DATASET_RESOURCE_RELATION, 'None')}")
                         self._set_current_message_context(
                             resource_uri=dataset_ref,
                             scope="dataset",
@@ -1351,18 +1288,14 @@ class DGENTIProfile(DGEProfile):
                 actual_field = NTIDatasetConstants.METADATA_DATASET_DISTRIBUTIONS
                 if numDistributions == 0:
                     self._add_errormsg(NTIHarvesterConstants.REQUIRED_FIELD_NOT_FOUND.format(actual_field), isCatalog)
-                log.debug(
-                    f"{method_log_prefix} Parsed dataset DCT....{dataset_dict.get(NTIDatasetConstants.KEY_RESOURCES, 'None')}")
                 actual_field = None
 
         except Exception as e:
             if not actual_field:
                 self._add_errormsg(NTIHarvesterConstants.UNEXPECTED_ERROR.format(type(e).__name__, e), isCatalog, exception=e)
-                log.debug(traceback.format_exc())
             else:
                 self._add_errormsg(NTIHarvesterConstants.UNEXPECTED_FIELD_ERROR.format(
                     actual_field, type(e).__name__, e), isCatalog, exception=e)
-                log.debug(traceback.format_exc())
 
         dataset_dict[NTIDatasetConstants.KEY_ERRORS].extend(self.dataset_errors)
         dataset_dict[NTIDatasetConstants.KEY_WARNINGS].extend(self.dataset_warnings)
@@ -1372,12 +1305,15 @@ class DGENTIProfile(DGEProfile):
         dataset_dict[CommonPackageConstants.KEY_WARNING_DETAILS].extend(
             self.dataset_warning_details
         )
-        #log.debug(f'{method_log_prefix} End method. Returns dataset_dict={dataset_dict}')
+        log.debug(
+            f'{method_log_prefix} Completed dataset_ref={dataset_ref}, '
+            f'resources={len(dataset_dict.get(NTIDatasetConstants.KEY_RESOURCES, []))}, '
+            f'warnings={len(self.dataset_warnings)}, errors={len(self.dataset_errors)}'
+        )
         return dataset_dict
 
     def parse_catalog(self, catalog_dict, catalog_ref):
         method_log_prefix = f'[{type(self).__name__}][parse_catalog]'
-        log.debug(f'{method_log_prefix} Init method. Inputs: catalog_dict={catalog_dict}, catalog_ref={catalog_ref}')
         catalog_dict[NTICatalogConstants.KEY_CATALOG_LANGUAGE] = []
         catalog_dict[NTICatalogConstants.KEY_CATALOG_ERRORS] = []
         catalog_dict[NTICatalogConstants.KEY_CATALOG_WARNINGS] = []
@@ -1429,6 +1365,7 @@ class DGENTIProfile(DGEProfile):
                             self._add_warningmsg(NTIHarvesterConstants.DATASET_DUPLICATED_IDENTIFIER % (
                                 actual_field, str(duplicated_identifier)), isCatalog)
             
+            num_datasets = 0
             if do_parsing:
                 # Get dict configuration
                 cat_available_data = {}
@@ -1439,12 +1376,10 @@ class DGENTIProfile(DGEProfile):
                 # Get valid resource formats
                 cat_available_data[NTICatalogConstants.KEY_CATALOG_AVAILABLE_RESOURCE_FORMATS] = dhh._dge_harvest_list_format_option_value()
                 # Get available organizations/publishers
-                log.debug('estoy en parse_catalog')
                 cat_available_data[NTICatalogConstants.KEY_CATALOG_AVAILABLE_PUBLISHERS] = dhh.dge_harvest_organizations_available()
                 catalog_dict[NTICatalogConstants.KEY_CATALOG_AVAILABLE_DATA] = cat_available_data
 
                 # dct:language - required, multiple
-                log.debug(f"{method_log_prefix} Parsing catalog DC.language and DCT.language..." )
                 actual_field = NTICatalogConstants.METADATA_CATALOG_LANGUAGE
                 languages, wrong_languages = self._get_languages(catalog_ref)
                 wlangs = (wrong_languages and len(wrong_languages) > 0)
@@ -1465,32 +1400,26 @@ class DGENTIProfile(DGEProfile):
                     else:
                         self._add_errormsg(NTIHarvesterConstants.CATALOG_LANGUAGE_NOT_FOUND.format(
                             actual_field, self.locales_offered), isCatalog)
-                log.debug(f"{method_log_prefix} Parsed catalog DC.language and DCT.language....{catalog_dict.get(NTICatalogConstants.KEY_CATALOG_LANGUAGE, 'None')}")
 
                 # Name (dct:title) - required, multiple -- multilanguage
                 if catalog_dict[NTICatalogConstants.KEY_CATALOG_LANGUAGE] is not None and len(catalog_dict[NTICatalogConstants.KEY_CATALOG_LANGUAGE]) > 0:
-                    log.debug(f"{method_log_prefix} Parsing catalog DCT.title...")
                     actual_field = NTICatalogConstants.METADATA_CATALOG_TITLE
                     translates = self._get_field_translates(catalog_dict[NTICatalogConstants.KEY_CATALOG_LANGUAGE], catalog_ref, DCT.title,
                                                             True, NTICatalogConstants.METADATA_CATALOG_TITLE, isCatalog)
                     if translates:
                         catalog_dict[NTICatalogConstants.KEY_CATALOG_TITLE_TRANSLATE] = json.dumps(
                             translates)
-                    log.debug(f"{method_log_prefix} Parsed catalog DCT.title_translated....{catalog_dict.get(NTICatalogConstants.KEY_CATALOG_TITLE_TRANSLATE, 'None')}")
 
                 # Description (dct:description) - required, multiple -- multilanguage
                 if catalog_dict[NTICatalogConstants.KEY_CATALOG_LANGUAGE] is not None and len(catalog_dict[NTICatalogConstants.KEY_CATALOG_LANGUAGE]) > 0:
-                    log.debug(f"{method_log_prefix} Parsing catalog DCT.description...")
                     actual_field = NTICatalogConstants.METADATA_CATALOG_DESCRIPTION
                     translates = self._get_field_translates(catalog_dict[NTICatalogConstants.KEY_CATALOG_LANGUAGE], catalog_ref,
                                                             DCT.description, True, NTICatalogConstants.METADATA_CATALOG_DESCRIPTION, isCatalog)
                     if translates:
                         catalog_dict[NTICatalogConstants.KEY_CATALOG_DESCRIPTION] = json.dumps(
                             translates)
-                    log.debug(f"{method_log_prefix} Parsed catalog DCT.description....{catalog_dict.get(NTICatalogConstants.KEY_CATALOG_DESCRIPTION, 'None')}")
 
                 # Publisher (dct:publisher) - required, single
-                log.debug(f"{method_log_prefix} Parsing catalog DCT.publisher...")
                 actual_field = NTICatalogConstants.METADATA_CATALOG_PUBLISHER
                 try:
                     publisher = self._strip_value(
@@ -1512,10 +1441,8 @@ class DGENTIProfile(DGEProfile):
                                     isCatalog)
                 except RDFParserException as e:
                     self._add_errormsg(NTIHarvesterConstants.FIELD_PLUS_MESSAGE.format(actual_field, str(e)), exception=e)
-                    log.debug(traceback.format_exc())
-                log.debug(f"{method_log_prefix} Parsed catalog DCT.publisher....{catalog_dict.get(NTICatalogConstants.KEY_CATALOG_PUBLISHER_ID_MINHAP, 'None')}")
 
-                log.debug(f"{method_log_prefix} Parsing catalog DCT.extent...")
+                # Catalog size (dct:extent) - optional, single
                 actual_field = NTICatalogConstants.METADATA_CATALOG_EXTENT
                 try:
                     exists = False
@@ -1533,11 +1460,8 @@ class DGENTIProfile(DGEProfile):
                                                isCatalog)
                 except RDFParserException as e:
                     self._add_errormsg(NTIHarvesterConstants.FIELD_PLUS_MESSAGE.format(actual_field, str(e)), isCatalog, exception=e)
-                    log.debug(traceback.format_exc())
-                log.debug(
-                    f"{method_log_prefix}  Parsed catalog DCT.extent....{catalog_dict.get(NTICatalogConstants.KEY_CATALOG_SIZE, 'None')}")
 
-                log.debug(f"{method_log_prefix} Parsing catalog DCT.identifier...")
+                # Identifier (dct:identifier) -  optional, single
                 actual_field = NTICatalogConstants.METADATA_CATALOG_IDENTIFIER
                 try:
                     cIdentifier = self._strip_value(
@@ -1551,11 +1475,8 @@ class DGENTIProfile(DGEProfile):
                 except RDFParserException as e:
                     self._add_errormsg(NTIHarvesterConstants.FIELD_PLUS_MESSAGE.format
                                        (actual_field, str(e)), isCatalog, exception=e)
-                    log.debug(traceback.format_exc())
-                log.debug(f"{method_log_prefix} Parsed catalog DCT.identifier....{catalog_dict.get(NTICatalogConstants.KEY_CATALOG_IDENTIFIER, 'None')}")
 
                 # Creation date (dct:issued) - required, single
-                log.debug(f"{method_log_prefix} Parsing catalog DCT.issued...")
                 actual_field = NTICatalogConstants.METADATA_CATALOG_ISSUED
                 try:
                     cDate, cType = self._object_value_datatype(
@@ -1567,11 +1488,8 @@ class DGENTIProfile(DGEProfile):
                 except RDFParserException as e:
                     self._add_errormsg(NTIHarvesterConstants.FIELD_PLUS_MESSAGE.format
                                        (actual_field, str(e)), isCatalog, exception=e)
-                    log.debug(traceback.format_exc())
-                log.debug(f"{method_log_prefix} Parsed catalog DCT.issued....{catalog_dict.get(NTICatalogConstants.KEY_CATALOG_ISSUED_DATE, 'None')}")
 
                 # Date of last update (dct:modified) - required, single
-                log.debug(f"{method_log_prefix} Parsing catalog DCT.modified...")
                 actual_field = NTICatalogConstants.METADATA_CATALOG_MODIFIED
                 try:
                     uDate, uType = self._object_value_datatype(
@@ -1582,10 +1500,8 @@ class DGENTIProfile(DGEProfile):
                             uDate, uType)
                 except RDFParserException as e:
                     self._add_errormsg(f"{actual_field}, {str(e)}", isCatalog, exception=e)
-                    log.debug(traceback.format_exc())
-                log.debug(f"{method_log_prefix} Parsed catalog DCT.modified....{catalog_dict.get(NTICatalogConstants.KEY_CATALOG_MODIFIED_DATE, 'None')}")
 
-                log.debug(f"{method_log_prefix} Parsing catalog DCT.spatial...")
+                # Spatial coverage (dct:spatial) - optional, multiple
                 actual_field = NTICatalogConstants.METADATA_CATALOG_SPATIAL
                 spatials = self._object_value_list(catalog_ref, DCT.spatial)
                 if (spatials):
@@ -1615,15 +1531,15 @@ class DGENTIProfile(DGEProfile):
                     if warnSpatials and len(warnSpatials) > 0:
                         self._add_warningmsg(NTIHarvesterConstants.VALUE_NO_CASE_SENSITIVE.format(actual_field, ", ".join(warnSpatials)),
                                              isCatalog)
-                log.debug(f"{method_log_prefix} Parsed catalog DCT.spatial....{catalog_dict.get(NTICatalogConstants.KEY_CATALOG_SPATIAL, 'None')}")
 
-                log.debug(f"{method_log_prefix} Parsing catalog DCAT.themeTaxonomy...")
+                # Theme (dcat:themeTaxonomy) - required, multiple
                 actual_field = NTICatalogConstants.METADATA_CATALOG_THEME_TAXONOMY
                 themes = self._object_value_list(
                     catalog_ref, DCAT.themeTaxonomy)
                 finalThemes = []
                 if themes:
                     expected_theme = False
+                    # Remove duplicates
                     for theme in themes:
                         theme = self._strip_value(theme)
                         theme = theme.replace('https://', 'http://')
@@ -1652,10 +1568,8 @@ class DGENTIProfile(DGEProfile):
                             NTIHarvesterConstants.REQUIRED_FIELD_NOT_FOUND.format(actual_field), isCatalog)
                 else:
                     self._add_errormsg(NTIHarvesterConstants.REQUIRED_FIELD_NOT_FOUND.format(actual_field), isCatalog)
-                log.debug(f"{method_log_prefix} Parsed catalog DCAT.themeTaxonomy....{catalog_dict.get(NTICatalogConstants.KEY_CATALOG_THEME_TAXONOMY, 'None')}")
 
                 # web (foaf:homepage) - required, single
-                log.debug(f"{method_log_prefix} Parsing catalog FOAF.homepage...")
                 actual_field = NTICatalogConstants.METADATA_CATALOG_HOMEPAGE
                 try:
                     homepage = self._strip_value(
@@ -1669,11 +1583,8 @@ class DGENTIProfile(DGEProfile):
                 except RDFParserException as e:
                     self._add_errormsg(NTIHarvesterConstants.FIELD_PLUS_MESSAGE.format
                                        (actual_field, str(e)), isCatalog, exception=e)
-                    log.debug(traceback.format_exc())
-                log.debug(f"{method_log_prefix} Parsed catalog FOAF.homepage....{catalog_dict.get(NTICatalogConstants.KEY_CATALOG_HOMEPAGE, 'None')}")
 
                 # License (dct:license) - required, single
-                log.debug(f"{method_log_prefix} Parsing catalog DCT.license...")
                 actual_field = NTICatalogConstants.METADATA_CATALOG_LICENSE
                 try:
                     license = self._strip_value(
@@ -1685,28 +1596,23 @@ class DGENTIProfile(DGEProfile):
                             self._add_errormsg(NTIHarvesterConstants.WRONG_URL.format(actual_field, license), isCatalog)
                 except RDFParserException as e:
                     self._add_errormsg(NTIHarvesterConstants.FIELD_PLUS_MESSAGE.format(actual_field, str(e)), isCatalog, exception=e)
-                    log.debug(traceback.format_exc())
-                log.debug(f"{method_log_prefix} Parsed catalog DC.license....{catalog_dict.get(NTICatalogConstants.KEY_CATALOG_LICENSE, 'None')}")
 
-                log.debug(f"{method_log_prefix} Parsing catalog DCAT.dataset...")
+                # dataset (dct:dataset) - required, multiple
                 actual_field = NTICatalogConstants.METADATA_CATALOG_DATASET
                 num_datasets = 0
                 for o in self.g.objects(catalog_ref, DCAT.dataset):
                     num_datasets += 1
                 if num_datasets == 0:
                     self._add_errormsg(NTIHarvesterConstants.REQUIRED_FIELD_NOT_FOUND.format(actual_field), isCatalog)
-                log.debug(f"{method_log_prefix} Parsed catalog DCAT.dataset.... {num_datasets} datasets in catalog")
 
             actual_field = None
 
         except Exception as e:
             if not actual_field:
                 self._add_errormsg(NTIHarvesterConstants.UNEXPECTED_ERROR.format(type(e).__name__, e), isCatalog, exception=e)
-                log.debug(traceback.format_exc())
             else:
                 self._add_errormsg(NTIHarvesterConstants.UNEXPECTED_FIELD_ERROR.format(
                     actual_field, type(e).__name__, e), isCatalog, exception=e)
-                log.debug(traceback.format_exc())
 
         catalog_dict[NTICatalogConstants.KEY_CATALOG_ERRORS].extend(self.catalog_errors)
         catalog_dict[NTICatalogConstants.KEY_CATALOG_WARNINGS].extend(self.catalog_warnings)
@@ -1716,7 +1622,11 @@ class DGENTIProfile(DGEProfile):
         catalog_dict[CommonPackageConstants.KEY_WARNING_DETAILS] = list(
             self.catalog_warning_details
         )
-        log.debug(f'{method_log_prefix} End method. Returns catalog_dict={catalog_dict}')
+        log.debug(
+            f'{method_log_prefix} Completed catalog_ref={catalog_ref}, '
+            f'datasets={num_datasets}, warnings={len(self.catalog_warnings)}, '
+            f'errors={len(self.catalog_errors)}'
+        )
         return catalog_dict
 
     def graph_from_dataservice(self, dataservice_dict, dataservice_ref):
@@ -1755,7 +1665,6 @@ class DGENTIProfile(DGEProfile):
         Iterates a list of identifiers, compares them and returns
         a duplicated identifier or None when there are not duplicities
         '''
-        log.debug(f'Checking for duplicated dct:identifier')
         identifiers_aux = []
         for identifier in identifiers_in_datasets:
             if identifier in identifiers_aux:

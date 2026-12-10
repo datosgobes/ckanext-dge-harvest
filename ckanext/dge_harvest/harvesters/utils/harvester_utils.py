@@ -25,7 +25,7 @@ import ckan.model as model
 from ckan.plugins import toolkit
 from ckanext.harvest.model import (HarvestObject, HarvestObjectExtra, HarvestJob)
 from rdflib import URIRef
-from ...constants import (CommonPackageConstants as PackageConstants)
+from ...constants import (CommonPackageConstants as PackageConstants, HarvesterConstants)
 from ...constants.dcat_ap_es_constants import DCAT, DCT, RDF_NAMESPACE, FOAF
 from ...rdf_store  import RDFStoreDelete, RDFStoreQuery, RDFStoreComplete
 from ...utils import generate_graph_uri_from_source_and_job, get_value_of_an_extras_key_from_dict, from_str_to_uriref
@@ -109,19 +109,29 @@ def remove_graphs_of_previous_harvesting(harvest_job: HarvestJob) -> str:
         last_graph_name = remove_graphs_of_previous_harvesting_from_source_id(harvest_source_id)
     return last_graph_name
 
-def remove_graphs_of_previous_harvesting_from_source_id(harvest_source_id: str) -> str:
+def remove_graphs_of_previous_harvesting_from_source_id(
+        harvest_source_id: str, return_summary: bool = False,
+        source_name: str = None):
     '''
     Remove graphs created in previous harvesting, except the graph of the last finished harvest job with complete gather stage
     and the graphs of harvest jobs that contains an harvest_object with current=True
     
     :param harvest_source_id: Harvest source identifier
     :type harvest_source_id: str
+
+    :param return_summary: Return deleted graph count for the cleanup CLI.
+    :type return_summary: bool
+
+    :param source_name: Optional CKAN name included in cleanup logs.
+    :type source_name: str
     
-    :return graph_name of the last of last finished harvest job, that contains catalog metadata
-    :rtype str
+    :return: Last preserved graph name, or a cleanup summary when requested.
+    :rtype: str or dict
     '''
     method_log_prefix = f'[{inspect.currentframe().f_code.co_name}]'
     last_graph_name = None
+    deleted_graphs = 0
+    deleted_graph_names = []
     if harvest_source_id:
         # Get harvest_source graphs in store
         graph_names = get_graphs_names_of_a_harvest_source(harvest_source_id)
@@ -148,6 +158,21 @@ def remove_graphs_of_previous_harvesting_from_source_id(harvest_source_id: str) 
         for graph_to_delete in graph_names:
             rdf_store.update_graph_uri(graph_to_delete)
             rdf_store.drop_graph()
+            deleted_graphs += 1
+            deleted_graph_names.append(graph_to_delete)
+            job_id = graph_to_delete.rsplit(
+                HarvesterConstants.GRAPH_NAME_SEPARATOR_CHARACTER, 1)[-1]
+            log.info(
+                f'{method_log_prefix} deleted graph source={harvest_source_id} '
+                f'source_name={source_name or harvest_source_id} job={job_id} '
+                f'graph={graph_to_delete}')
+    if return_summary:
+        return {
+            'source_id': harvest_source_id,
+            'deleted_graphs': deleted_graphs,
+            'deleted_graph_names': deleted_graph_names,
+            'last_graph_name': last_graph_name,
+        }
     return last_graph_name
 
 @log_debug

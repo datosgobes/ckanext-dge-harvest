@@ -42,6 +42,7 @@ def test_add_structured_message_keeps_parallel_dataset_detail():
         message_key="errors",
         detail_key=CommonPackageConstants.KEY_ERROR_DETAILS,
         message="Falta titulo",
+        exception=None,
         level="error",
         scope="dataset",
         prefix="Distribucion",
@@ -54,6 +55,7 @@ def test_add_structured_message_keeps_parallel_dataset_detail():
             "scope": "dataset",
             "message": "[Distribucion] Falta titulo",
             "resource_uri": "https://example.test/resource/1",
+            "exception": None,
             "prefix": "Distribucion",
         }
     ]

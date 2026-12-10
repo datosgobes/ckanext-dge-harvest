@@ -18,6 +18,28 @@
 #!/usr/bin/env python
 # -*- coding: utf-8 -*-
 
-from ckanext.dge_harvest.harvesters.dge_harvester import DGERDFHarvester
-from ckanext.dge_harvest.harvesters.dge_nti_harvester import DGENTIRDFHarvester
-from ckanext.dge_harvest.harvesters.dge_dcat_ap_es_harvester import DGEDCATAPESRDFHarvester
+"""Harvester package with lazy exports to avoid import cycles at startup."""
+
+__all__ = (
+    "DGERDFHarvester",
+    "DGENTIRDFHarvester",
+    "DGEDCATAPESRDFHarvester",
+)
+
+
+def __getattr__(name):
+    """Load concrete harvester classes only when requested."""
+    modules = {
+        "DGERDFHarvester": "dge_harvester",
+        "DGENTIRDFHarvester": "dge_nti_harvester",
+        "DGEDCATAPESRDFHarvester": "dge_dcat_ap_es_harvester",
+    }
+    module_name = modules.get(name)
+    if module_name is None:
+        raise AttributeError(name)
+
+    module = __import__(
+        "ckanext.dge_harvest.harvesters." + module_name,
+        fromlist=[name],
+    )
+    return getattr(module, name)

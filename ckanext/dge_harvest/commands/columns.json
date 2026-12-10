@@ -5,6 +5,9 @@
     "TIPO DE ENTIDAD": {
         "pattern": "^entity_type$"
     },
+    "NOTA": {
+        "pattern": "^editorial_note$"
+    },
     "IDENTIFICADOR": {
         "pattern": "^identifier$"
     },
@@ -52,6 +55,9 @@
     },
     "NORMATIVA": {
          "pattern": "^conforms_to$"
+    },
+    "OTRO IDENTIFICADOR": {
+         "pattern": "^another_identifier$"
     },
     "DISTRIBUCIONES": {
       "pattern": "^resources$"

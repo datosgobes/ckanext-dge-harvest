@@ -249,6 +249,10 @@ def add_accrual_periodicity(g, dataset_ref, frequency):
     :param frequency: dictionary of frequency with its type and value
     :type frequency: dict[str,str]
     '''
+    frequency = _decode_json_value(frequency)
+    if frequency and not isinstance(frequency, dict):
+        return
+
     if frequency:
         ftypes = {'seconds': TIME.seconds,
                     'minutes': TIME.minutes,
@@ -285,13 +289,22 @@ def add_temporal_resolution(profile, g, dataset_ref, temporal_coverage, is_nti_d
     :type dataset_ref: URIRef
     
     :param temporal_coverage: dictionary with dictionaries of temporal coverage values
-    :type temporal_coverage: dict[str,dict[str,str]]
+    :type temporal_coverage: dict[str,dict[str,str]] or str
     '''
+    if isinstance(temporal_coverage, str):
+        try:
+            temporal_coverage = json.loads(temporal_coverage)
+        except (TypeError, ValueError):
+            return
+
+    if not isinstance(temporal_coverage, dict):
+        return
+
     if not temporal_coverage:
         return
     i = 1
     for key, value in list(temporal_coverage.items()):
-        if not value:
+        if not isinstance(value, dict):
             continue
         start = value.get('from')
         end = value.get('to')
@@ -304,7 +317,7 @@ def add_temporal_resolution(profile, g, dataset_ref, temporal_coverage, is_nti_d
             i = i + 1
 
 def _add_temporal_resolution_value(profile, temporal_uri_ref, start, end, is_nti_dataset):
-    if profile and temporal_uri_ref and (start or end) and is_nti_dataset:
+    if profile and temporal_uri_ref and (start or end):
         if start:
             if is_nti_dataset:
                 profile._add_nti_date_triple(temporal_uri_ref, DCAT.startDate, start)
@@ -316,7 +329,6 @@ def _add_temporal_resolution_value(profile, temporal_uri_ref, start, end, is_nti
             else:
                 profile._add_date_triple(temporal_uri_ref, DCAT.endDate, end, Literal)
 
-@log_debug
 def add_distribution_format(g, distribution, resource_ref, resource_dict, dataset_dict):
     '''
     Adds distribution format to the graph
@@ -454,6 +466,7 @@ def add_geographical_coverage(g, dataset_ref, geographical_coverage_list, encode
     :param geographical_coverage_list: list of dictionaries of geographcial coverage values
     :type geographical_coverage_list: List[dict[str,str,str,str]]
     '''
+    geographical_coverage_list = _decode_json_items(geographical_coverage_list)
     index = 1
     for geographical_spatial in geographical_coverage_list or []:
         uri = geographical_spatial.get(DCATAPESHarvesterConstants.SPATIAL_URI)
@@ -480,6 +493,7 @@ def _add_spatial_location(bbox, centroid, geometry, g, uri_spatial):
 def add_vcard_kinds(g, package_ref, metadata, contact_point_list, encode_url = False):
     '''
     '''
+    contact_point_list = _decode_json_items(contact_point_list)
     contact_point_index = 0
     for contact_point in contact_point_list or []:
         contact_point_index += 1
@@ -501,6 +515,7 @@ def _add_vcard_kind(uri_vcard_kind, vcard_kind_item, g, encode_url):
     _add_triple_from_action_dict(action_dict, vcard_kind_item, uri_vcard_kind)
 
 def add_creators(g, package_ref, creator_list, encode_url = False):
+    creator_list = _decode_json_items(creator_list)
     creator_index = 0
     for creator in creator_list or []:
         creator_index += 1
@@ -520,6 +535,7 @@ def _add_foaf_agent(uri_foaf_agent, foaf_agent_item, g, encode_url):
 
 def add_qualified_relations(g, package_ref, metadata, qualified_relation_list, encode_url = False):
     _index = 0
+    qualified_relation_list = _decode_json_items(qualified_relation_list)
     
     action_dict = {
         DCATAPESHarvesterConstants.RELATIONSHIP_HAD_ROLE: partial(_add_url_list, g=g, predicate=DCAT.hadRole, encode_url= encode_url),
@@ -535,6 +551,7 @@ def add_qualified_relations(g, package_ref, metadata, qualified_relation_list, e
 
 def add_qualified_attributions(g, package_ref, metadata, qualified_attribution_list, encode_url = False):
     _index = 0
+    qualified_attribution_list = _decode_json_items(qualified_attribution_list)
     
     action_dict = {
         DCATAPESHarvesterConstants.ATTRIBUTION_HAD_ROLE: partial(_add_url_list, g=g, predicate=DCAT.hadRole, encode_url= encode_url),
@@ -549,6 +566,10 @@ def add_qualified_attributions(g, package_ref, metadata, qualified_attribution_l
         _add_triple_from_action_dict(action_dict, item, uri)
 
 def add_checksum(g, package_ref, metadata, checksum, encode_url = False):
+    checksum = _decode_json_value(checksum)
+    if not isinstance(checksum, dict):
+        return
+
    
     action_dict = {
         DCATAPESHarvesterConstants.CHECKSUM_ALGORITHM: partial(_add_url_list, g=g, predicate=SPDX.algorithm, encode_url= encode_url),
@@ -562,6 +583,8 @@ def add_checksum(g, package_ref, metadata, checksum, encode_url = False):
         _add_triple_from_action_dict(action_dict, checksum, uri)
 
 def _add_triple_from_action_dict(action_dict, item_dict, subject_ref):
+    if not isinstance(item_dict, dict):
+        return
     for key, value in item_dict.items():
         action = action_dict.get(key)
         if action and value:
@@ -574,12 +597,33 @@ def _add_literal(g, subject_ref, predicate, value, datatype = None):
         else:
             g.add((subject_ref, predicate, Literal(value)))
 
+def _decode_json_value(value):
+    """Decode CKAN JSON-encoded metadata while preserving plain strings."""
+    if isinstance(value, str):
+        try:
+            return json.loads(value)
+        except (TypeError, ValueError):
+            return value
+    return value
+
+def _decode_json_items(value):
+    """Return CKAN JSON-encoded item collections as a list of mappings."""
+    value = _decode_json_value(value)
+    if isinstance(value, dict):
+        return [value]
+    if isinstance(value, list):
+        return [item for item in (_decode_json_value(item) for item in value)
+                if isinstance(item, dict)]
+    return []
+
 def _add_multilanguage_literal(g, subject_ref, predicate, value):
+    value = _decode_json_value(value)
     if value and isinstance(value, dict):
         for k, v in list(value.items()):
             g.add((subject_ref, predicate, Literal(v, lang=k)))
 
 def _add_url_list(g, subject_ref, predicate, value, encode_url=False):
+    value = _decode_json_value(value)
     if value:
         if isinstance(value, str):
             value = [value]

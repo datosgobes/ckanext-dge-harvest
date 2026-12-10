@@ -338,6 +338,12 @@ class RDFStoreInsertOrUpdate(RDFStoreHelper):
         result = None
         if graph_uri and duration_triple and duration_value:
             try:
+                if str(duration_value).lstrip('-') == '0':
+                    original_duration_value = str(duration_value)
+                    duration_value = self._complete_all_param_values_of_duration_value(duration_value)
+                    duration_triple = duration_triple.replace(
+                        '"{}"'.format(original_duration_value),
+                        '"{}"'.format(duration_value))
                 log.info(f'{method_log_prefix} Trying to insert orginal triple with duration value {duration_value}')
                 query = f"""INSERT DATA INTO {graph_uri} {{ {duration_triple} }}"""
                 result = self._set_and_execute_sparql_query_to_virtuoso(query, method=POST, return_format=None)
@@ -616,7 +622,6 @@ class RDFStoreInsertOrUpdate(RDFStoreHelper):
         if old_uri_ref and new_uri_ref and old_uri_ref != new_uri_ref:
             graph_uri = self.get_graph_uri_to_query()
             try:
-                # Query to get a batch of triples
                 _old_uri_ref = self._get_uriref_to_query(old_uri_ref)
                 _new_uri_ref = self._get_uriref_to_query(new_uri_ref)
                 query = f'''SELECT DISTINCT ?p FROM {graph_uri} WHERE {{ {_old_uri_ref} ?p ?o . }}'''
@@ -654,7 +659,6 @@ class RDFStoreInsertOrUpdate(RDFStoreHelper):
             graph_uri = self.get_graph_uri_to_query()
             query = ''
             try:
-               # Query to replace URI in object only in certain predicates 
                 predicate_list = [DCAT.service, DCAT.dataset, FOAF.primaryTopic, DCAT.distribution, DCAT.servesDataset, DCAT.accessService]
                 predicates = [self._get_uriref_to_query(predicate) for predicate in predicate_list] 
                 _old_uri_ref = self._get_uriref_to_query(old_uri_ref)
@@ -891,6 +895,10 @@ class RDFStoreInsertOrUpdate(RDFStoreHelper):
             root_catalog_uri = self.get_root_catalog_uri()
             prefix = self._get_prefix_bnodes()
             if root_catalog_uri and prefix:
+                if root_catalog_uri.startswith(prefix):
+                    raise RDFStoreInternalException(
+                        "El catálogo raíz se ha generado a partir de un nodo en blanco."
+                    )
                 BATCH_SIZE = RDFStore.BATCH_SIZE_FOR_UPDATES
                 MIN_BATCH_SIZE = RDFStore.BATCH_SIZE_FOR_UPDATES_MIN
                 max_batches = get_int_value_from_ckan_property(

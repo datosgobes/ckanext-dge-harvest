@@ -152,7 +152,11 @@ class ShaclValidator():
                                                             do_owl_imports=False)#,
                                                             #serialize_report_graph='turtle')
 
-            messages = summarize_shacl_validation_results(results_graph, data_graph)
+            messages = summarize_shacl_validation_results(
+                results_graph,
+                data_graph,
+                shapes_graph=shapes_graph,
+            )
 
         except (AttributeError, RuntimeError, Exception) as e:
             log.debug(f'{method_log_prefix} Exception:{e}. Time: {time.time() - ini} seconds.')

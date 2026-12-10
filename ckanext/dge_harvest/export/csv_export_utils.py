@@ -37,8 +37,8 @@ import ckanext.dge_harvest.losser as losser
 from ..utils import dge_harvest_dataset_uri, dge_harvest_dataservice_uri, get_extra_value
 from ..constants import (ConfigConstants, CommonPackageConstants, DCATAPESConfigConstants,
                         DCATAPESDataserviceConstants, DCATAPESDatasetConstants, 
-                        DCATAPESDistributionConstants, NTIDatasetConstants,
-                        DcatClassNameEnum)
+                        DCATAPESDistributionConstants, DCATAPESHarvesterConstants,
+                        NTIDatasetConstants, DcatClassNameEnum)
 from ..export import export_utils
 from ..harvester_config_reader import HarvesterConfigReader
 from ..decorators import log_info
@@ -139,7 +139,7 @@ def _write_file(filepath, output, mode):
                 file.close()
 
 def _get_harvester_config_reader(config_filepath):
-    harvester_config_filepath =  config_filepath if config_filepath else config.get('ckanext.dge_harvest.dcat_ap_es_1_0_0.config.filepath', '')
+    harvester_config_filepath =  config_filepath if config_filepath else config.get('ckanext.dge_harvest.export.config.filepath', '')
     return HarvesterConfigReader(harvester_config_filepath)
 
 def _append_serialize_packages(dataset_dicts, columnsfilepath):
@@ -207,6 +207,8 @@ def _csv_serialize_dataset(dataset, nti_risp_themes, organizations, nti_risp_spa
     ds['url'] = dge_harvest_dataset_uri(dataset)
         
     ds['entity_type'] = 'dataset'
+    ds['editorial_note'] = dataset.get(CommonPackageConstants.KEY_EXTRAS_EDITORIAL_NOTE) or get_extra_value(
+        CommonPackageConstants.KEY_EXTRAS_EDITORIAL_NOTE, dataset)
 
     # Description
     ds['description'] = _encode_value(_from_dict_to_string(dataset.get(DCATAPESDatasetConstants.KEY_DATASET_DESCRIPTION, None)), True)
@@ -264,6 +266,9 @@ def _csv_serialize_dataset(dataset, nti_risp_themes, organizations, nti_risp_spa
 
     # Normative
     ds['conforms_to'] = _encode_value(_from_list_to_string(dataset.get(DCATAPESDatasetConstants.KEY_DATASET_NORMATIVE, None)), True)
+
+    # Other identifiers
+    ds['another_identifier'] = _get_encode_other_identifiers(dataset.get(DCATAPESDatasetConstants.KEY_DATASET_ANOTHER_IDENTIFIER, None))
 
     # Resources
     ds['resources'] = _csv_serialize_resources(dataset.get(DCATAPESDatasetConstants.KEY_RESOURCES, []), formats, format_values)
@@ -335,6 +340,8 @@ def _csv_serialize_dataservice(dataservice, nti_risp_themes, organizations):
     
     #entity_type
     ds['entity_type'] = 'dataservice'
+    ds['editorial_note'] = dataservice.get(CommonPackageConstants.KEY_EXTRAS_EDITORIAL_NOTE) or get_extra_value(
+        CommonPackageConstants.KEY_EXTRAS_EDITORIAL_NOTE, dataservice)
 
     # Description
     ds['description'] = _encode_value(_from_dict_to_string(dataservice.get(DCATAPESDataserviceConstants.KEY_DATASERVICE_DESCRIPTION, None)), True)
@@ -454,6 +461,30 @@ def _get_encode_frequency(frequency):
             sfrequency = f'[TYPE]{stype}[VALUE]{svalue}'
         result = _encode_value(sfrequency, True)
     return result
+
+def _get_encode_other_identifiers(other_identifiers):
+    encode_other_identifier = None
+    if (other_identifiers):
+        other_identifiers_field = None
+        for other_identifier in other_identifiers:
+            if isinstance(other_identifier, dict):
+                sidentifier = other_identifier.get(DCATAPESHarvesterConstants.AI_IDENTIFIER)
+            else:
+                sidentifier = str(other_identifier)
+            if other_identifiers_field:
+                other_identifiers_field = f'{other_identifiers_field}//[NOTATION]{sidentifier}'
+            else:
+                other_identifiers_field = f'[NOTATION]{sidentifier}'
+            if isinstance(other_identifier, dict) and dhh.dge_has_key_initiative_candidate(other_identifier):
+                shomepage = other_identifier.get(DCATAPESHarvesterConstants.AI_HOMEPAGE)
+                spage = other_identifier.get(DCATAPESHarvesterConstants.AI_PAGE)
+                if shomepage:
+                    other_identifiers_field = f'{other_identifiers_field}[HOMEPAGE]{shomepage}'
+                if spage:
+                    other_identifiers_field = f'{other_identifiers_field}[PAGE]{_from_list_to_string(spage, ";")}'
+        if other_identifiers_field:
+            encode_other_identifier = _encode_value(other_identifiers_field, True)
+    return encode_other_identifier
 
 def _encode_value(value=None, clean=False):
     if value:

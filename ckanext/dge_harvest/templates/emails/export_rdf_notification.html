@@ -1,0 +1,31 @@
+{# Report RDF Notification #}
+<html>
+<head>
+    <style>
+
+        footer div p {
+            font-family: 'Calibri';
+            font-size: 11px;
+        }
+        .mensaje p {margin: 0;}
+        .mensaje .ml10 {margin-left: 10px;}
+        .mensaje .mb10 {margin-bottom: 10px;}
+        .mensaje table {width:800px;border-collapse:separate;border-spacing: 20px 5px;margin:0 50px;}
+        .mensaje table thead tr td {border-bottom: 1px solid #383838;}
+        .mensaje table td {border:3px; vertical-align: top;}
+    </style>
+</head>
+<body>
+  <div class="mensaje">
+    <p class="mb10">Estimado/a.</p>
+    <p>Ha finalizado la exportacion de archivos rdf's del sitio {{url}} con el siguiente resultado:</p>
+    <pre>{{ report }}</pre>
+    <p class="mb10">Un saludo.</p>
+  </div>
+    <footer>
+        <p style="margin-top:0;margin-bottom:0;"><em>Iniciativa Aporta - </em> <a href="https://datos.gob.es/es/"><em>datos.gob.es</em></a></p>
+        <p style="margin-top:0;margin-bottom:0;"><em>Entidad pública </em><a href="https://www.red.es/es"><em>Red.es</em></a></p>
+        <p style="margin-top:0;margin-bottom:0;"><em>Ministerio para la Transformación Digital y de la Función Pública</em></p>
+    </footer>
+</body>
+</html>

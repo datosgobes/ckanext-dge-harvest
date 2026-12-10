@@ -24,7 +24,7 @@ from ckanext.dge_harvest.constants import (
     CatalogConstants,
     CommonPackageConstants,
     HarvestMessageDetailConstants,
-    HarvesterConstants,
+    DCATAPESHarvesterConstants as HarvesterConstants,
 )
 from ckanext.dge_harvest.harvesters.dge_dcat_ap_es_harvester import (
     DGEDCATAPESRDFHarvester,

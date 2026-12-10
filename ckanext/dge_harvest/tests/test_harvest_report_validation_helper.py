@@ -20,36 +20,37 @@
 
 """Unit tests for gather-stage validation report helpers."""
 
-from ckanext.dge_harvest.harvesters.utils.gather_stage_validation_report_helper import (
-    GatherStageValidationMessageHelperMixin,
+from ckanext.dge_harvest.harvesters.utils.report.gather_stage_validation_report_helper import (
+    DcatGatherStageValidationMessageHelperMixin,
 )
 
 
-class _ValidationHelperStub(GatherStageValidationMessageHelperMixin):
+class _ValidationHelperStub(DcatGatherStageValidationMessageHelperMixin):
     pass
 
 
-def test_save_shacl_report_message_uses_display_message_ui(monkeypatch):
+def test_save_shacl_report_message_preserves_display_message(monkeypatch):
     captured = {}
 
-    def _fake_save(self, **kwargs):
-        captured.update(kwargs)
+    def _fake_save(harvest_job, adapted_message):
+        captured["adapted_message"] = adapted_message
 
     monkeypatch.setattr(
-        _ValidationHelperStub,
-        "_save_structured_global_report_error",
+        "ckanext.dge_harvest.harvesters.utils.report.gather_stage_validation_report_helper.save_adapted_gather_report_message",
         _fake_save,
     )
 
     _ValidationHelperStub()._save_shacl_report_message(
-        shacl_messages=["Linea 1\n\tLinea 2"],
+        shacl_messages=[
+            {
+                "severity": "Violation",
+                "message": "Linea 1\n\tLinea 2",
+            }
+        ],
         entity_type="dataset",
         entity_uri="https://example.test/dataset/1",
         harvest_job=object(),
         default_payload={},
     )
 
-    assert captured["display_message_ui"] == (
-        "Error de SHACL en conjunto de datos https://example.test/dataset/1. "
-        "Linea 1\n\tLinea 2"
-    )
+    assert captured["adapted_message"].message.display_message == "Linea 1\n\tLinea 2"

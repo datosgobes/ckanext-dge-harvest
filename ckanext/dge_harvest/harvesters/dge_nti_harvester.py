@@ -30,6 +30,7 @@ import ckan.plugins as p
 
 from ckanext.dcat.processors import RDFParserException
 from ckanext.harvest.model import HarvestObject, HarvestJob
+from ckanext.harvest.harvesters.ckanharvester import GatherStageError
 
 from .dge_harvester import DGERDFHarvester, GatherRdfFormatConfigError, PrepareGatherContextError, HarvesterConstants
 from .dge_harvester_exceptions import (
@@ -39,6 +40,7 @@ from .dge_harvester_exceptions import (
     GatherHTTPError,
     GatherHookError,
     GatherParserError,
+    GatherStageExecutionError,
     GatherTimeoutError,
 )
 from ckanext.dge_harvest.processors import DGENTIRDFParser
@@ -176,7 +178,7 @@ class DGENTIRDFHarvester(NtiGatherStageReportHelperMixin,
                 method_log_prefix=method_log_prefix,
             )
             if not gather_stage_context:
-                return []
+                raise GatherStageExecutionError("No se pudo preparar el contexto de la etapa gather.")
 
             effective_url = gather_stage_context[HarvesterConstants.SOURCE_URL_AT_RUN]
 
@@ -195,7 +197,7 @@ class DGENTIRDFHarvester(NtiGatherStageReportHelperMixin,
                     message_code=get_technical_error_message_code(phase=current_phase, reason=None, exception=e),
                     payload=None,
                 )
-                return []
+                raise GatherStageExecutionError("No se pudo obtener el formato RDF de la federación.") from e
 
             # Get file contents of first page
             next_page_url = effective_url
@@ -256,7 +258,6 @@ class DGENTIRDFHarvester(NtiGatherStageReportHelperMixin,
                     else:
                         last_content_hash = content_hash
 
-                    # TODO: store content?
                     # run after_download of plugins that implements IDCATRDFHarvester
                     content = self._run_after_downloads(harvest_job, content, next_page_url)
                     if not content:
@@ -288,7 +289,7 @@ class DGENTIRDFHarvester(NtiGatherStageReportHelperMixin,
                         display_message=exc.display_message,
                         payload=exc.context,
                     )
-                    return []
+                    raise GatherStageExecutionError(exc.raw_message) from exc
                 except (
                     GatherConnectionError,
                     GatherHookError,
@@ -305,7 +306,7 @@ class DGENTIRDFHarvester(NtiGatherStageReportHelperMixin,
                         display_message=exc.display_message or "Se ha producido un error inesperado en la obtención del fichero de la federación.",
                         payload=exc.context,
                     )
-                    return []
+                    raise GatherStageExecutionError(exc.raw_message) from exc
                 except (RDFParserException, SyntaxError) as e:
                     log.exception(f'{method_log_prefix} Error parsing the content of {next_page_url}. Exception {type(e).__name__}: {str(e)}')
                     self._save_common_structured_gather_report_error(
@@ -318,7 +319,7 @@ class DGENTIRDFHarvester(NtiGatherStageReportHelperMixin,
                         display_message=e.display_message or "Error al parsear el contenido del RDF. Revisa que el RDF está bien formado en el formato indicado en la fuente de federación.",
                         payload=None,
                     )
-                    return []
+                    raise GatherStageExecutionError(str(e)) from e
                 except (GatherParserError) as e:
                     log.exception(f'{method_log_prefix} Error parsing the content of {next_page_url}. Exception {type(e).__name__}: {str(e)}')
                     self._save_common_structured_gather_report_error(
@@ -332,7 +333,7 @@ class DGENTIRDFHarvester(NtiGatherStageReportHelperMixin,
                         display_message=e.display_message,
                         payload=e.context,
                     )
-                    return []
+                    raise GatherStageExecutionError(e.raw_message) from e
                 
                 except Exception as e:
                     log.exception(f'{method_log_prefix} Unexpected error parsing the content of {next_page_url}. Unexpected exception {type(e).__name__}: {str(e)}')
@@ -348,14 +349,14 @@ class DGENTIRDFHarvester(NtiGatherStageReportHelperMixin,
                             display_message="Se ha producido un error en la obtención del fichero de la federación.",
                             message_code=get_technical_error_message_code(phase=current_phase, reason=None, exception=e),
                         )
-                    return []
+                    raise GatherStageExecutionError(str(e)) from e
 
 
                 # ETAPA DE VALIDACIÓN
                 current_phase = REPORT_PHASE_VALIDATION
                 # Finish method if job has been aborted
                 if self._check_has_job_been_aborted(harvest_job, 'aborted_before_validation', REPORT_PHASE_VALIDATION):
-                    return []
+                    raise GatherStageExecutionError("La tarea de federación fue abortada.")
                 
                 catalog_errors = 0
                 catalog_warnings = 0
@@ -407,7 +408,7 @@ class DGENTIRDFHarvester(NtiGatherStageReportHelperMixin,
                                         catalog_warning_details,
                                         num - 1,
                                     )
-                                    log.info(f"{method_log_prefix} Saving gather_error - {warnmsg} {harvest_job}")
+                                    log.info(f"{method_log_prefix} Saving gather_error for harvest_job {harvest_job.id} - {warnmsg}")
                                     warn_entity_type = (warning_detail or {}).get(HarvestMessageDetailConstants.KEY_SCOPE) or entity_type
                                     self._save_common_structured_gather_report_warning(
                                         exception = (warning_detail or {}).get(HarvestMessageDetailConstants.KEY_EXCEPTION),
@@ -435,11 +436,11 @@ class DGENTIRDFHarvester(NtiGatherStageReportHelperMixin,
                                         catalog_error_details,
                                         num - 1,
                                     )
-                                    log.info(f"{method_log_prefix} Saving gather_error - {errormsg} {harvest_job}")
+                                    log.info(f"{method_log_prefix} Saving gather_error for harvest_job {harvest_job.id} - {errormsg}")
                                     error_entity_type = (error_detail or {}).get(HarvestMessageDetailConstants.KEY_SCOPE) or entity_type
                                     self._save_common_structured_gather_report_error(
                                         exception = (error_detail or {}).get(HarvestMessageDetailConstants.KEY_EXCEPTION),
-                                        harvest_object=obj,
+                                        harvest_job=harvest_job,
                                         display_message=(error_detail or {}).get(HarvestMessageDetailConstants.KEY_MESSAGE) or catalog_error,
                                         phase=current_phase,
                                         raw_message=error_detail,
@@ -452,8 +453,7 @@ class DGENTIRDFHarvester(NtiGatherStageReportHelperMixin,
                             # Summary
                             summarymsg = NTIHarvesterConstants.LOG_CATALOG_ERROR_SUMMARY.format(catalog_uri or 'Not URIRef', total_catalog_warnings, total_catalog_errors)
                             log.info(f"{method_log_prefix} {summarymsg}")
-                            log.debug(f'{method_log_prefix} End method 6. Returns: False')
-                            return False
+                            raise GatherStageExecutionError(summarymsg)
                         else:
                             error_dataset_identifier = ""
                             total_datasets = 0
@@ -604,7 +604,7 @@ class DGENTIRDFHarvester(NtiGatherStageReportHelperMixin,
                                     total_warnings)
                                 log.info(f"{method_log_prefix} {summarymsg}")
                                 log.debug(f'{method_log_prefix} End method 7. Returns: False')
-                                return []
+                                raise GatherStageExecutionError(errormsg) from e
                 except RDFParserException as e:
                     errormsg = NTIHarvesterConstants.CATALOG_VALIDATION_ERROR.format(type(e).__name__, e)
                     if next_page_url:
@@ -626,7 +626,7 @@ class DGENTIRDFHarvester(NtiGatherStageReportHelperMixin,
                     summarymsg = NTIHarvesterConstants.LOG_CATALOG_ERROR_SUMMARY.format(catalog_uri or 'Not URIRef', total_catalog_warnings, (total_catalog_errors + 1))
                     log.info(f"{method_log_prefix} {summarymsg}")
                     log.debug(f'{method_log_prefix} End method 8. Returns: False')
-                    return False
+                    raise GatherStageExecutionError(errormsg) from e
                 
                 # Add the current URL to the visited set
                 visited_urls.add(next_page_url)
@@ -636,12 +636,17 @@ class DGENTIRDFHarvester(NtiGatherStageReportHelperMixin,
 
             # Check if some datasets need to be deleted
             object_ids_to_delete = self._mark_datasets_for_deletion(guids_in_source, harvest_job)
-            log.debug(f'object_ids_to_delete={object_ids_to_delete}')
-            log.debug(f'object_ids={object_ids}')
             object_ids.extend(object_ids_to_delete)
-            log.debug(f'{method_log_prefix} content={content}')
-            log.debug(f'{method_log_prefix} End method 9. Returns: {object_ids}')
+            log.info(
+                f'{method_log_prefix} Gather finished: '
+                f'returned_harvest_objects={len(object_ids)}, '
+                f'deleted_harvest_objects={len(object_ids_to_delete)}, '
+                f'first_returned_harvest_object_id={object_ids[0] if object_ids else None}, '
+                f'last_returned_harvest_object_id={object_ids[-1] if object_ids else None}'
+            )
             return object_ids
+        except GatherStageExecutionError:
+            raise GatherStageError
         except Exception as e:
             log.exception(
                 f'{method_log_prefix} Error on gather stage for harvest job {harvest_job.id}: {type(e).__name__}: {str(e)}' )
@@ -655,7 +660,6 @@ class DGENTIRDFHarvester(NtiGatherStageReportHelperMixin,
                 kind="unexpected_error",
                 message_code=get_technical_error_message_code(phase=current_phase, reason=None, exception=e),
             )
-            return None
 
 
     def _get_detail_by_index(self, details, index):
@@ -819,12 +823,12 @@ class DGENTIRDFHarvester(NtiGatherStageReportHelperMixin,
                 log.error(f"{method_log_prefix} Exception {type(ex)}. {str(ex)}")
                 harvest_object.package_id = None
                 self._save_import_stage_technical_structured_object_report_error(
-                    exception = e,
+                    exception = ex,
                     harvest_object=harvest_object,
                     raw_message=NTIHarvesterConstants.DATASET_IMPORT_ERROR.format(errormsg),
                     display_message = append_support_message(f"No se ha podido importar el recurso con guid {harvest_object.guid}."),
                     kind="import_stage_exception_handler_error",
-                    message_code = get_technical_error_message_code(phase=current_phase, reason=None, exception=e),
+                    message_code = get_technical_error_message_code(phase=current_phase, reason=None, exception=ex),
                 )
             return False
         return True

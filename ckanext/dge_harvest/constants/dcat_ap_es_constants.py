@@ -336,7 +336,7 @@ class DCATAPESHarvesterConstants(HarvesterConstants):
     PREPROCESSING_ERROR = 'Error al hacer el preprocesamiento del RDF de la url {}. Error: {}'
     NAMESPACE_VALIDATION_ERROR = 'Error al validar los namespaces del RDF de la url {}. Error: {}'
     VIRTUOSO_LOAD_ERROR = 'Error en la carga de virtuoso de la url {}. Error: {}'
-    CATALOG_STORE_ERROR_URL = '[Error al almacenar el cat\u00E1logo de la URL: {}] {}. El feed no ha sido procesado.'
+    CATALOG_STORE_ERROR_URL = '[Error al almacenar el cat\u00E1logo de la URL: {}] {}. El archivo no ha sido procesado.'
     NOT_FOUND_SHACL_CONFIG_ERROR = 'Error al hacer la validation SHACL de la url {}. Faltan detalles de la configuraci\u00F3n. Póngase en contacto con un administrador.'
     NOT_FOUND_ROOT_CATALOG = '[ERROR] No hay cat\u00E1logos en el RDF'
     NON_CANONICAL_NAMESPACES_ERROR = 'Se han encontrado namespaces cuya URI no coincide con la definición oficial de DCAT-AP-ES. Namespaces usados: {}. Namespaces esperados: {}.'
@@ -394,6 +394,12 @@ class DCATAPESHarvesterConstants(HarvesterConstants):
     
     CHECKSUM_ALGORITHM = 'algorithm'
     CHECKSUM_CHECKSUM_VALUE = 'checksum_value'
+
+    AI_IDENTIFIER_URI = 'ai_identifier_uri'
+    AI_IDENTIFIER = 'ai_identifier'
+    AI_PAGE = 'ai_page'
+    AI_HOMEPAGE = 'ai_homepage'
+    AI_HAS_KEY_INITIATIVE_CANDIDATE = 'ai_has_key_initiative_candidate'
     
 
 class DCATAPESSerializerConstants:

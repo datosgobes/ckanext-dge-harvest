@@ -32,10 +32,12 @@ from ckan.plugins import toolkit
 from ckan.plugins.toolkit import config
 from rdflib import URIRef
 from ..constants import (DCATAPESDataserviceConstants, DCATAPESConfigConstants,
-                         DcatClassNameEnum, CommonPackageConstants)
+                         DcatClassNameEnum, CommonPackageConstants,
+                         ExportCatalogConstants)
 from ..utils import dge_harvest_dataservice_uri
 from ..harvester_config_reader import HarvesterConfigReader
 from ..decorators import log_debug, log_info
+from datetime import datetime
 
 log = logging.getLogger(__name__)
 
@@ -45,11 +47,17 @@ CSV_FORMAT = 'csv'
 wrong_page_exception = toolkit.ValidationError(
     'Page param must be a positive integer starting in 1')
 
-@log_info
-def get_filepath(format:str, filename:str, is_edp:bool, config_reader:HarvesterConfigReader):
+#@log_info
+def get_filepath(format:str, filename:str, is_edp:bool, config_reader:HarvesterConfigReader,
+                 export_scope=ExportCatalogConstants.EXPORT_SCOPE_FULL):
     if format==RDF_FORMAT:
             if is_edp:
-                filepath = config_reader.get_property(DCATAPESConfigConstants.SECTION_RDF_EXPORT, 'rdf.export.edp.filepath', '/mnt/gmv/sync/datosgobes_output_edp.rdf')
+                scope = export_scope if export_scope in (
+                    ExportCatalogConstants.EXPORT_SCOPE_OPEN,
+                    ExportCatalogConstants.EXPORT_SCOPE_PROTECTED,
+                ) else ExportCatalogConstants.EXPORT_SCOPE_FULL
+                property_name = 'rdf.export.edp.{0}.filepath'.format(scope)
+                filepath = config_reader.get_property(DCATAPESConfigConstants.SECTION_RDF_EXPORT, property_name, '/mnt/gmv/sync/datosgobes_output_edp_full.rdf')
             else:
                 filepath = config_reader.get_property(DCATAPESConfigConstants.SECTION_RDF_EXPORT, 'rdf.export.filepath', '/mnt/gmv/sync/datosgobes_output.rdf')
     elif format==CSV_FORMAT:
@@ -62,6 +70,8 @@ def _get_final_filepath(filepath, filename):
     final_filepath = filepath
     if filename:
         new_path = Path(filename)
+        if new_path.name != filename or '\\' in filename:
+            raise ValueError('Filename must not include a path.')
         path = Path(filepath)
         if path.suffix != new_path.suffix:
             new_filename_witouth_extension = new_path.stem
@@ -72,10 +82,24 @@ def _get_final_filepath(filepath, filename):
         final_filepath = path.with_name(new_filename)
     return str(final_filepath)
 
+def get_filename_rdf(is_edp:bool, config_reader:HarvesterConfigReader,
+                     export_scope=ExportCatalogConstants.EXPORT_SCOPE_FULL):
+    ''' Retireve the main Filename rdf from config'''
+    if is_edp:
+        scope = export_scope if export_scope in (
+            ExportCatalogConstants.EXPORT_SCOPE_OPEN,
+            ExportCatalogConstants.EXPORT_SCOPE_PROTECTED,
+        ) else ExportCatalogConstants.EXPORT_SCOPE_FULL
+        filename = config_reader.get_property(
+            DCATAPESConfigConstants.SECTION_RDF_EXPORT,
+            'rdf.export.edp.{0}.file_name'.format(scope))
+    else:
+        filename = config_reader.get_property(DCATAPESConfigConstants.SECTION_RDF_EXPORT, 'rdf.export.file_name')
+    return filename
+
 def get_first_page_data_dicts(context, data_dict, entity_type, exclude_entities_in_rdf_store):
     return get_data_dicts_by_page(context, data_dict, entity_type, 1, None, exclude_entities_in_rdf_store)
 
-@log_debug
 def get_data_dicts_by_page(context, data_dict, entity_type, page, datasets_to_process=-1, exclude_entities_in_rdf_store=False):
     data = {}
     if entity_type and (entity_type == DcatClassNameEnum.DATASET or  DcatClassNameEnum.DATASERVICE):
@@ -101,10 +125,12 @@ def _dge_harvest_search_data_dict_entities(context, data_dict, datasets_left, en
         # exclude harvested entities with dcat_ap_es profile
         if exclude_entities_in_rdf_store:
             search_dict['fq_list'].append(f'-(guid:[* TO *] AND application_profile:{CommonPackageConstants.KEY_EXTRAS_APPLICATION_PROFILE_DCAT_AP_ES_100_VALUE})')
-        result = _dge_harvest_search_ckan_entities(context, data_dict, datasets_left, search_dict)
+        result = _dge_harvest_search_ckan_entities(
+            context, data_dict, datasets_left, search_dict, entity_type)
     return result
 
-def _dge_harvest_search_ckan_entities(context, data_dict, datasets_left, search_dict):
+def _dge_harvest_search_ckan_entities(
+        context, data_dict, datasets_left, search_dict, entity_type):
     method_log_prefix = f'[{inspect.currentframe().f_code.co_name}]'
     page = data_dict.get('page', 1) or 1
     try:
@@ -152,7 +178,11 @@ def _dge_harvest_search_ckan_entities(context, data_dict, datasets_left, search_
         search_data_dict['fq_list'].append(
             'metadata_modified:[{0} TO NOW]'.format(modified_since))
     
-    log.info(f'{method_log_prefix} search_data_dict = {search_data_dict}')
+    log.debug(
+        f'{method_log_prefix} CKAN package_search page={page}, '
+        f'start={_start}, rows={_rows}, entity_type={entity_type}, '
+        f'filters={len(search_data_dict["fq_list"])}'
+    )
     query = toolkit.get_action('package_search')(context, search_data_dict)
     return query
 

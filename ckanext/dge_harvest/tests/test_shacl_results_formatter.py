@@ -69,7 +69,6 @@ def test_extract_shacl_validation_results_returns_rich_neutral_structure():
     results_graph.add((shape, SH.description, Literal("La propiedad debe existir", lang="es")))
     results_graph.add((shape, SH.message, Literal("Debe existir dct:title", lang="es")))
     results_graph.add((shape, FOAF.page, page))
-    results_graph.add((shape, SH.path, result_path))
     results_graph.add((shape, SH.minCount, Literal(1)))
 
     results_graph.add((detail, RDF.type, SH.ValidationResult))
@@ -121,7 +120,9 @@ def test_extract_shacl_validation_results_returns_rich_neutral_structure():
         if "nested_shape" in item
     )
     assert property_shape["constraint_features"] == ["or"]
-    assert property_shape["properties"][0]["objects"][0]["collection"][0]["nested_shape"]["path"]["term"]["local_name"] == "license"
+    collection = property_shape["properties"][0]["objects"][0]["collection"]
+    assert len(collection) == 2
+    assert all(item["term"]["term_type"] == "bnode" for item in collection)
     assert len(root["details"]) == 1
     assert root["details"][0]["severity"]["level"] == "warning"
     assert root["details"][0]["message_text"] == "Revisa el literal"

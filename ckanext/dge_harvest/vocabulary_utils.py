@@ -165,7 +165,7 @@ def _dge_harvest_get_config_element(vocabulary_element_uri, offered_languages):
     if vocabulary_element_uri:
         if _is_geonames_vocabulary_element(vocabulary_element_uri):
             _element_uri = [vocabulary_element_uri.replace('https://', 'http://') + 'about.rdf']
-            _predicate = "http://www.geonames.org/ontology#alternateName"
+            _predicate = "http://www.geonames.org/ontology#name"
             ckeck_stored_vocabulary = False
         elif _is_inspire_vocabulary_element(vocabulary_element_uri):
             _element_uri.clear()
@@ -211,7 +211,8 @@ def _dge_harvest_get_label_triples(vocabulary_element_uri, element_uris, predica
             log.info(f'{method_log_prefix} No recovered labels for {vocabulary_element_uri}')
             continue
         vocabulary_element_uri_to_search_in_graph = vocabulary_element_uri
-        if _is_geonames_vocabulary_element(vocabulary_element_uri):
+        is_geonames_vocabulary_element = _is_geonames_vocabulary_element(vocabulary_element_uri)
+        if is_geonames_vocabulary_element:
             vocabulary_element_uri_to_search_in_graph = vocabulary_element_uri.replace('http://', 'https://')
         pref_label_triples = vocabulary_element_graph.triples((from_str_to_uriref(vocabulary_element_uri_to_search_in_graph), from_str_to_uriref(predicate), None))
         for s, p, o in pref_label_triples or []:
@@ -219,6 +220,11 @@ def _dge_harvest_get_label_triples(vocabulary_element_uri, element_uris, predica
                 o.language in offered_languages and str(o)):
                 triples_to_add.append((from_str_to_uriref(vocabulary_element_uri), from_str_to_uriref(SKOS_NAMESPACE.prefLabel), o))
                 labels[o.language] = str(o)
+            # gn:name comes without xml:lang
+            elif (is_geonames_vocabulary_element and isinstance(o, Literal) and not o.language and str(o)):
+                triples_to_add.append((from_str_to_uriref(vocabulary_element_uri), from_str_to_uriref(SKOS_NAMESPACE.prefLabel), o))
+                labels['es'] = str(o)
+
     return triples_to_add, labels
 
 def dge_harvest_delete_vocabulary_element_labels(vocabulary_element_uri:str, havester_config_file_path:str=None):

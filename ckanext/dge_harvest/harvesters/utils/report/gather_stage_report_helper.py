@@ -53,6 +53,9 @@ from ckanext.dge_harvest.harvesters.utils.report.harvest_report_helper import (
     GatherReportHelperMixin,
     ObjectReportHelperMixin
 )
+from ckanext.dge_harvest.harvesters.dge_harvester_exceptions import (
+    GatherStageExecutionError,
+)
 
 log = logging.getLogger(__name__)
 
@@ -87,7 +90,16 @@ class GatherStageReportHelperMixin(GatherReportHelperMixin, ObjectReportHelperMi
 
     def _finish_unsuccessful_structured_gather_stage(self, exception=None, **kwargs):
         self._save_structured_gather_report_error(exception, **kwargs)
-        return []
+        error = GatherStageExecutionError(
+            kwargs.get("raw_message") or getattr(exception, "raw_message", None)
+            or str(exception) or "Gather stage failed",
+            display_message=kwargs.get("display_message"),
+            context=kwargs.get("payload"),
+            kind=kwargs.get("kind"),
+        )
+        if exception is not None:
+            raise error from exception
+        raise error
 
     ## GATHER WARNING REPORT MESSAGES
 

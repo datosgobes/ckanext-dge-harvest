@@ -302,11 +302,11 @@ def test_build_structured_gather_report_response_appends_message_code_to_visible
 
     assert response["rows"][0]["message"] == (
         "Se ha producido un error técnico durante el preprocesado.\n"
-        "Vuelve a intentarlo más tarde. Si el problema persiste, contacta con el administrador.\n(Código: E2502)"
+        "Si el problema persiste, contacta con el administrador.\n(Código: E2502)"
     )
     assert response["rows"][0]["message_ui"] == (
         "Se ha producido un error técnico durante el preprocesado.\n"
-        "Vuelve a intentarlo más tarde. Si el problema persiste, contacta con el administrador.\n(Código: E2502)"
+        "Si el problema persiste, contacta con el administrador.\n(Código: E2502)"
     )
 
 
@@ -332,8 +332,8 @@ def test_build_structured_gather_report_response_keeps_code_without_support_hint
         session=_SessionStub(rows=rows),
     )
 
-    assert response["rows"][0]["message"] == "Valor no permitido. (Código: E4207)"
-    assert response["rows"][0]["message_ui"] == "Valor no permitido. (Código: E4207)"
+    assert response["rows"][0]["message"] == "Valor no permitido.\n(Código: E4207)"
+    assert response["rows"][0]["message_ui"] == "Valor no permitido.\n(Código: E4207)"
 
 
 def test_build_structured_gather_report_response_sorts_by_type_ascending():
@@ -562,7 +562,7 @@ def test_build_legacy_report_response_extracts_more_info_url_suffix():
         {
             "type": "error",
             "message": "El servicio no cumple la validación",
-            "message_ui": "El servicio no cumple la validación",
+            "message_ui": "El servicio no cumple la validación. Ver más información en: https://example.test/help",
             "count": 1,
             "actions": {"more_info_url": "https://example.test/help"},
         }
@@ -580,7 +580,10 @@ def test_resolve_report_guide_url_uses_nti_source_type():
         return extras.get(key, default)
 
     def _config_getter(key, default=None):
-        assert key == "ckanext.dge_harvest.dge_nti.url"
+        assert key in {
+            "ckanext.dge_harvest.dge_nti.url",
+            "ckanext.dge_harvest.dge_nti.label",
+        }
         return default
 
     assert (
@@ -589,7 +592,7 @@ def test_resolve_report_guide_url_uses_nti_source_type():
             extra_getter=_extra_getter,
             config_getter=_config_getter,
         )
-        == "https://datosgobes.github.io/NTI-RISP/"
+        == ("https://datosgobes.github.io/NTI-RISP/", "NTI-RISP")
     )
 
 
@@ -604,8 +607,13 @@ def test_resolve_report_guide_url_uses_dcat_source_type_with_override():
         return extras.get(key, default)
 
     def _config_getter(key, default=None):
-        assert key == "ckanext.dge_harvest.dge_dcat_ap_es.url"
-        return "https://example.test/dcat"
+        assert key in {
+            "ckanext.dge_harvest.dge_dcat_ap_es.url",
+            "ckanext.dge_harvest.dge_dcat_ap_es.label",
+        }
+        if key.endswith(".url"):
+            return "https://example.test/dcat"
+        return default
 
     assert (
         resolve_report_guide_url(
@@ -613,7 +621,7 @@ def test_resolve_report_guide_url_uses_dcat_source_type_with_override():
             extra_getter=_extra_getter,
             config_getter=_config_getter,
         )
-        == "https://example.test/dcat"
+        == ("https://example.test/dcat", "DCAT-AP-ES")
     )
 
 
@@ -627,7 +635,10 @@ def test_resolve_report_guide_url_falls_back_to_source_config():
         return extras.get(key, default)
 
     def _config_getter(key, default=None):
-        assert key == "ckanext.dge_harvest.dge_nti.url"
+        assert key in {
+            "ckanext.dge_harvest.dge_nti.url",
+            "ckanext.dge_harvest.dge_nti.label",
+        }
         return default
 
     assert (
@@ -636,7 +647,7 @@ def test_resolve_report_guide_url_falls_back_to_source_config():
             extra_getter=_extra_getter,
             config_getter=_config_getter,
         )
-        == "https://datosgobes.github.io/NTI-RISP/"
+        == ("https://datosgobes.github.io/NTI-RISP/", "NTI-RISP")
     )
 
 
@@ -655,7 +666,7 @@ def test_resolve_report_guide_url_returns_none_when_profile_is_unknown():
             extra_getter=_extra_getter,
             config_getter=lambda key, default=None: default,
         )
-        is None
+        == (None, None)
     )
 
 
@@ -671,5 +682,5 @@ def test_resolve_report_guide_url_uses_fallback_source_context():
             fallback_source_type="dge_dcat_ap_es_rdf",
             fallback_source_config="{}",
         )
-        == "https://datosgobes.github.io/DCAT-AP-ES"
+        == ("https://datosgobes.github.io/DCAT-AP-ES", "DCAT-AP-ES")
     )
