@@ -39,7 +39,7 @@ def test_render_report_rows_csv_uses_visual_columns():
         }
     ])
 
-    assert "Type,Message,Count,More info URL" in csv_data
+    assert "Tipo,Mensaje,Cantidad,Ver más" in csv_data
     assert (
         "warning,Message 1 Vuelve a intentarlo más tarde. (Código: W2502),3,"
         "https://example.test/help"

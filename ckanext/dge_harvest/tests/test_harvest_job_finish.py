@@ -20,7 +20,7 @@
 
 """Unit tests for the harvest job finish orchestration hook."""
 
-from ckanext.dge_harvest.services import harvest_job_finish
+from ckanext.dge_harvest.services.report import harvest_job_finish
 
 
 def test_run_harvest_job_finished_hook_runs_consolidation_then_notification(

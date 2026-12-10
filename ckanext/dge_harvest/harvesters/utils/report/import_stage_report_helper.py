@@ -65,6 +65,7 @@ class ImportStageReportHelperMixin(ObjectReportHelperMixin):
     ## ERROR REPORT MESSAGES ##
     
     def _save_import_stage_structured_object_report_error(self, exception=None, **kwargs):
+        kwargs.setdefault("kind", "import_stage_exception")
         kwargs = self._build_default_import_stage_kwargs(exception=exception, **kwargs)
         kwargs["level"] = MESSAGE_LEVEL_ERROR
         return self._save_structured_object_report_message(**kwargs)

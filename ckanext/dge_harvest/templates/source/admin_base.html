@@ -26,7 +26,7 @@
       </a>
   {% endif %}
     {% set locale = h.dump_json({'content': _('Warning: This will remove all datasets for this source, as well as all previous job reports. Are you sure you want to continue?')}) %}
-    {% set success_clear_message = _('Harvesting source successfully cleared') %}
+    {% set success_clear_message = _('The dataset deletion process has started. This task may take a few minutes.') %}
       <a id="harvester_clear" href="{{ h.url_for('dgeHarvester.clear', id=harvest_source.id) }}" class="btn btn-default" data-module="confirm-action" data-module-i18n="{{ locale }}"
          title="{{ _('Delete all harvest jobs and existing datasets from this source') }}" data-success-message="{{ success_clear_message }}">
         {{ _('Clear') }}

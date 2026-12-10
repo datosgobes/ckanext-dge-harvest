@@ -23,7 +23,7 @@ import inspect
 import time
 import re
 from typing import Iterator, List, Tuple, Set
-from SPARQLWrapper import SPARQLWrapper, DIGEST, GET, JSON, QueryResult
+from SPARQLWrapper import SPARQLWrapper, DIGEST, GET, POST, JSON, QueryResult
 from SPARQLWrapper import RDF as RDF_FORMAT
 from SPARQLWrapper.SPARQLExceptions import SPARQLWrapperException, EndPointNotFound
 from urllib.error import HTTPError, URLError
@@ -92,6 +92,7 @@ class RDFStore():
 
         self.max_triples_per_query = get_int_value_from_ckan_property('ckanext.dge_harvest.virtuoso.max_triples_per_query',ConfigConstants.TRIPLES_PER_QUERY)
         self.max_attempts = get_int_value_from_ckan_property('ckanext.dge_harvest.max_attempts', 2)
+        self.retry_sleep_seconds = get_int_value_from_ckan_property('ckanext.dge_harvest.virtuoso.retry_sleep_seconds', 60)
 
         self.graph_uri = None
         self.update_graph_uri(graph_uri)
@@ -262,7 +263,7 @@ class RDFStore():
                     f'return format = {return_format}. {type(e).__name__}: {str(e)}'
                 )
                 if attempt < self.max_attempts:
-                    time.sleep(2)
+                    time.sleep(self.retry_sleep_seconds)
                 else:
                     raise RDFStoreConnectionException(
                         f'Virtuoso connection error executing query with method={method} '
@@ -449,7 +450,7 @@ class RDFStore():
             raise self._get_raise_exception(e) from e
         return result
 
-    def _get_results_by_query(self, query:str) -> List[str]:
+    def _get_results_by_query(self, query:str, method: str=GET) -> List[str]:
         '''
         Get full result bindings of a query.
 
@@ -460,12 +461,15 @@ class RDFStore():
         :param query: query to execute
         :type query: str
 
+        :param method: HTTP method for the SPARQL request.
+        :type method: str
+
         :return: List of objects uri
         :rtype: List[str]
         '''
         result_list = []
         if query:
-            results = self._set_execute_and_convert_sparql_query_to_virtuoso(query=query, method=GET, return_format=JSON)
+            results = self._set_execute_and_convert_sparql_query_to_virtuoso(query=query, method=method, return_format=JSON)
             if results and results["results"] and results["results"]["bindings"]:
                 result_list = results["results"]["bindings"]
         return result_list
@@ -529,7 +533,7 @@ class RDFStore():
             offset += batch_size
 
     @log_debug
-    def get_objects_by_query(self, query:str, object_name:str='o') -> List[str]:
+    def get_objects_by_query(self, query:str, object_name:str='o', method: str=GET) -> List[str]:
         '''
         Get a list of object value as the result of a query.
 
@@ -543,6 +547,9 @@ class RDFStore():
         :param object_name: name of object to get. 'o' by default
         :type query: str
 
+        :param method: HTTP method for the SPARQL request.
+        :type method: str
+
         :return: List of objects uri
         :rtype: List[str]
 
@@ -552,7 +559,7 @@ class RDFStore():
         result_uris = []
         try:
             if query:
-                results = self._get_results_by_query(query=query)
+                results = self._get_results_by_query(query=query, method=method)
                 if results:
                     result_uris = [result[object_name]['value'] for result in results]
         except (RDFStoreInternalException) as e:
@@ -637,6 +644,8 @@ class RDFStore():
         if duration_value:
             negative_duration = str(duration_value).startswith('-')
             str_duration = str(duration_value).lstrip('-')
+            if str_duration == '0':
+                return '-PT0S' if negative_duration else 'PT0S'
             pattern = re.compile(r'P(?:(?P<years>\d+)Y)?(?:(?P<months>\d+)M)?(?:(?P<weeks>\d+)W)?(?:(?P<days>\d+)D)?'
                     r'(?:T(?:(?P<hours>\d+)H)?(?:(?P<minutes>\d+)M)?(?:(?P<seconds>\d+)S)?)?')
             match = pattern.fullmatch(str_duration)

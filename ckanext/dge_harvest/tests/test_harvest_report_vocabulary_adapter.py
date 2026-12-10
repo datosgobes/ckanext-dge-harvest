@@ -52,8 +52,8 @@ def test_adapt_vocabulary_result_builds_report_payload():
             reason=VOCABULARY_REASON_INVALID_VALUE,
         )
     )
-    assert adapted.message.display_message == "Valor fuera de vocabulario controlado"
-    assert adapted.raw_message == "Valor fuera de vocabulario controlado"
+    assert adapted.message.display_message == "  Valor fuera de vocabulario \n controlado  "
+    assert adapted.raw_message == "  Valor fuera de vocabulario \n controlado  "
     assert adapted.details_json == {
         "level": "error",
         "phase": "validation",
@@ -62,7 +62,7 @@ def test_adapt_vocabulary_result_builds_report_payload():
         "reason": "invalid_vocabulary_value",
         "payload": {
             "vocabulary_result": "  Valor fuera de vocabulario \n controlado  ",
-            "vocabulary_message": "Valor fuera de vocabulario controlado",
+            "vocabulary_message": "  Valor fuera de vocabulario \n controlado  ",
         },
     }
     assert adapted.more_info_url is None

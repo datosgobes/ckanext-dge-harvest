@@ -25,42 +25,48 @@ from ckanext.dge_harvest.services.report.harvest_report_shacl_classifier import 
     SHACL_NODE_KIND_CONSTRAINT,
     SHACL_OR_CONSTRAINT,
     SHACL_UNIQUE_LANG_CONSTRAINT,
-    build_shacl_message_code,
-    get_shacl_validation_message_code,
+    get_shacl_message_code,
+)
+from ckanext.dge_harvest.services.report.harvest_report_dimensions import (
+    REPORT_PHASE_VALIDATION,
 )
 
 
 def test_get_shacl_validation_message_code_uses_or_constraint_case():
-    code = get_shacl_validation_message_code(
-        level="E",
-        constraint_value=SHACL_OR_CONSTRAINT,
+    code = get_shacl_message_code(
+        level="error",
+        phase=REPORT_PHASE_VALIDATION,
+        reason=SHACL_OR_CONSTRAINT,
     )
 
-    assert code == build_shacl_message_code("E", "4", 16)
+    assert code == "E4216"
 
 
 def test_get_shacl_validation_message_code_uses_node_kind_case():
-    code = get_shacl_validation_message_code(
-        level="E",
-        constraint_value=SHACL_NODE_KIND_CONSTRAINT,
+    code = get_shacl_message_code(
+        level="error",
+        phase=REPORT_PHASE_VALIDATION,
+        reason=SHACL_NODE_KIND_CONSTRAINT,
     )
 
-    assert code == build_shacl_message_code("E", "4", 6)
+    assert code == "E4206"
 
 
 def test_get_shacl_validation_message_code_uses_unique_lang_case():
-    code = get_shacl_validation_message_code(
-        level="E",
-        constraint_value=SHACL_UNIQUE_LANG_CONSTRAINT,
+    code = get_shacl_message_code(
+        level="error",
+        phase=REPORT_PHASE_VALIDATION,
+        reason=SHACL_UNIQUE_LANG_CONSTRAINT,
     )
 
-    assert code == build_shacl_message_code("E", "4", 11)
+    assert code == "E4211"
 
 
 def test_get_shacl_validation_message_code_uses_max_count_warning_case():
-    code = get_shacl_validation_message_code(
-        level="W",
-        constraint_value=SHACL_MAX_COUNT_CONSTRAINT,
+    code = get_shacl_message_code(
+        level="warning",
+        phase=REPORT_PHASE_VALIDATION,
+        reason=SHACL_MAX_COUNT_CONSTRAINT,
     )
 
-    assert code == build_shacl_message_code("W", "4", 3)
+    assert code == "W4203"

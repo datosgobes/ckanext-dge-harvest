@@ -42,6 +42,9 @@ from ckanext.dge_harvest.services.report.harvest_report_projection import (
 from ckanext.dge_harvest.services.report.harvest_report_service import (
     DgeHarvestReportService,
 )
+from ckanext.dge_harvest.services.report.harvest_report_text import (
+    DISPLAY_MESSAGE_UI_MAX_LENGTH,
+)
 
 
 class DummySession(object):
@@ -167,9 +170,9 @@ def test_normalize_legacy_stage_rejects_unknown_values():
     assert str(LEGACY_ALLOWED_STAGES) in str(excinfo.value)
 
 
-def test_build_legacy_object_stage_maps_storage_to_import():
+def test_build_legacy_object_stage_maps_import_to_import():
     assert build_legacy_object_stage("fetch") == LEGACY_STAGE_FETCH
-    assert build_legacy_object_stage("storage") == LEGACY_STAGE_IMPORT
+    assert build_legacy_object_stage("import") == LEGACY_STAGE_IMPORT
     assert build_legacy_object_stage("validation") == LEGACY_STAGE_GATHER
 
 
@@ -192,7 +195,7 @@ def test_create_message_projects_gather_error(monkeypatch):
         phase="download",
         origin="harvester",
         category="technical",
-        display_message_ui="Fallo global",
+        display_message="Fallo global",
         legacy_projection="gather",
     )
 
@@ -222,10 +225,10 @@ def test_create_message_projects_object_error_with_stage(monkeypatch):
     message = service.create_message(
         harvest_object=harvest_object,
         level="error",
-        phase="storage",
+        phase="import",
         origin="harvester",
         category="technical",
-        display_message_ui="Fallo al importar",
+        display_message="Fallo al importar",
         legacy_projection="object",
     )
 
@@ -262,7 +265,7 @@ def test_create_message_projects_object_error_with_explicit_legacy_stage(
         phase="validation",
         origin="harvester",
         category="technical",
-        display_message_ui="Fallo importado desde otra ruta",
+        display_message="Fallo importado desde otra ruta",
         legacy_projection="object",
         legacy_stage="Import",
     )
@@ -288,11 +291,22 @@ def test_create_message_does_not_project_warnings_or_info():
         phase="download",
         origin="harvester",
         category="technical",
-        display_message_ui="Solo tabla nueva",
+        display_message="Solo tabla nueva",
     )
 
-    assert message.legacy_projection is None
+    assert message.legacy_projection == LEGACY_PROJECTION_NONE
     assert session.added
+
+    info = service.create_message(
+        harvest_job_id="job-1",
+        level="info",
+        phase="download",
+        origin="harvester",
+        category="technical",
+        display_message="Solo información",
+    )
+
+    assert info.legacy_projection == LEGACY_PROJECTION_NONE
 
 
 def test_create_message_recovers_from_duplicate_report_row():
@@ -305,7 +319,7 @@ def test_create_message_recovers_from_duplicate_report_row():
         phase="download",
         origin="harvester",
         category="technical",
-        display_message_ui="Fallo repetido",
+        display_message="Fallo repetido",
     )
 
     assert message in session.added
@@ -314,10 +328,10 @@ def test_create_message_recovers_from_duplicate_report_row():
     assert session.visible_row.last_message_id == message.id
 
 
-def test_create_message_truncates_display_message_ui_to_1024():
+def test_create_message_truncates_display_message_ui_to_configured_limit():
     session = DummySession()
     service = DgeHarvestReportService(session=session)
-    long_message = "x" * 1200
+    long_message = "x" * (DISPLAY_MESSAGE_UI_MAX_LENGTH + 100)
 
     service.create_message(
         harvest_job_id="job-1",
@@ -325,15 +339,15 @@ def test_create_message_truncates_display_message_ui_to_1024():
         phase="download",
         origin="harvester",
         category="technical",
-        display_message_ui=long_message,
+        display_message=long_message,
     )
 
     persisted_message = session.added[0]
     persisted_row = session.added[1]
 
-    assert len(persisted_message.display_message_ui) == 1024
-    assert len(persisted_row.display_message_ui) == 1024
-    assert persisted_message.display_message == "x" * 1200
+    assert len(persisted_message.display_message_ui) == DISPLAY_MESSAGE_UI_MAX_LENGTH
+    assert len(persisted_row.display_message_ui) == DISPLAY_MESSAGE_UI_MAX_LENGTH
+    assert persisted_message.display_message.endswith("...[truncated]")
 
 
 def test_create_message_requires_job_for_gather_projection():
@@ -347,7 +361,7 @@ def test_create_message_requires_job_for_gather_projection():
             phase="download",
             origin="harvester",
             category="technical",
-            display_message_ui="Fallo global",
+            display_message="Fallo global",
             legacy_projection="gather",
         )
 
@@ -363,6 +377,6 @@ def test_create_message_requires_object_for_object_projection():
             phase="storage",
             origin="harvester",
             category="technical",
-            display_message_ui="Fallo al importar",
+            display_message="Fallo al importar",
             legacy_projection="object",
         )

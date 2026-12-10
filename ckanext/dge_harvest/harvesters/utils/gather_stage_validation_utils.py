@@ -24,19 +24,34 @@ import inspect
 
 import ckan.model as model
 
-from rdflib import Graph
+from rdflib import Graph, URIRef
 from typing import Tuple, List
 from ckanext.dge_harvest import helpers as dhh
 
 from ...harvester_config_reader import HarvesterConfigReader
-from ...constants import (DCATAPESConfigConstants as CC)
+from ...constants import (DCATAPESConfigConstants as CC,
+                           CommonPackageConstants)
 
 from .shacl_validator import ShaclValidator
 from ...utils import check_hvd_entity
+from ...utils import get_entity_classifier
+from ...constants.dcat_ap_es_constants import DCAT, DCATAP
 from .vocabulary_validator import VocabularyValidator
 from ...decorators import log_debug, log_info
 
 log = logging.getLogger(__name__)
+
+
+def _get_editorial_note_from_graph(entity_uri, data_graph):
+    """Classify an entity from the RDF fields needed before parsing."""
+    access_rights = [str(value) for value in data_graph.objects(URIRef(entity_uri), DCAT.accessRights)]
+    applicable_legislation = [str(value) for value in data_graph.objects(URIRef(entity_uri), DCATAP.applicableLegislation)]
+    return get_entity_classifier(
+        None,
+        CommonPackageConstants.KEY_EXTRAS_APPLICATION_PROFILE_DCAT_AP_ES_100_VALUE,
+        access_rights,
+        applicable_legislation,
+    )
 
 def get_owner_organization_from_harvester_job(harvest_job):
     _owner_org = None
@@ -107,7 +122,8 @@ def check_vocabulary_and_shacl_validation(entity_uri, data_graph:Graph, vocabula
     if len(data_graph) > 0:
         final_shacl_validator = shacl_validator
         final_metadata_vocabularies = metadata_vocabularies
-        if check_hvd_entity(data_graph, entity_uri):
+        editorial_note = _get_editorial_note_from_graph(entity_uri, data_graph)
+        if check_hvd_entity(editorial_note):
             final_shacl_validator = hvd_shacl_validator
             final_metadata_vocabularies = hvd_metadata_vocabularies
         # check vocabularies:

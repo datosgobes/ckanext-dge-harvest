@@ -587,4 +587,7 @@ class DGERDFHarvester(DCATRDFHarvester):
         elif len(datasets) > 1:
             log.error(f'{method_log_prefix} Found more than one dataset with the same guid: {guid}')
 
-        return p.toolkit.get_action('package_show')(context or {}, {'id': datasets[0][0]})
+        # Legacy harvested packages may contain malformed repeating fields;
+        # import_stage only needs their identity and resources.
+        lookup_context = dict(context or {}, validate=False)
+        return p.toolkit.get_action('package_show')(lookup_context, {'id': datasets[0][0]})

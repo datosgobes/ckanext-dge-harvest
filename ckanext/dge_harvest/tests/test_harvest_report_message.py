@@ -28,17 +28,16 @@ from ckanext.dge_harvest.services.report.harvest_report_message import (
 def test_harvest_report_message_normalizes_common_fields():
     message = HarvestReportMessage(
         level="error",
-        phase="validation",
+        phase="preprocessing",
         origin="shacl  validator",
         category="shacl",
         message_code=" E3201 ",
-        display_message_ui=" Mensaje \r\n  visible ",
+        display_message=" Mensaje \r\n  visible ",
     )
 
     assert message.origin == "shacl validator"
     assert message.message_code == "E3201"
-    assert message.display_message == "Mensaje visible"
-    assert message.display_message_ui == " Mensaje \n  visible "
+    assert message.display_message == " Mensaje \n  visible "
 
 
 def test_harvest_report_message_requires_allowed_level_and_phase():
@@ -48,16 +47,16 @@ def test_harvest_report_message_requires_allowed_level_and_phase():
             phase="validation",
             origin="shacl",
             category="shacl",
-            display_message_ui="Mensaje visible",
+            display_message="Mensaje visible",
         )
 
     with pytest.raises(ValueError):
         HarvestReportMessage(
             level="error",
-            phase="import",
+            phase="not-a-phase",
             origin="shacl",
             category="shacl",
-            display_message_ui="Mensaje visible",
+            display_message="Mensaje visible",
         )
 
 
@@ -67,7 +66,7 @@ def test_harvest_report_message_accepts_fetch_phase():
         phase="fetch",
         origin="harvester",
         category="technical",
-        display_message_ui="Mensaje visible",
+        display_message="Mensaje visible",
     )
 
     assert message.phase == "fetch"
@@ -79,7 +78,7 @@ def test_harvest_report_message_as_dict_returns_common_contract():
         phase="preprocessing",
         origin="vocabulary",
         category="vocabulary",
-        display_message_ui="Mensaje visible",
+        display_message="Mensaje visible",
     )
 
     assert message.as_dict() == {
@@ -89,5 +88,4 @@ def test_harvest_report_message_as_dict_returns_common_contract():
         "category": "vocabulary",
         "message_code": None,
         "display_message": "Mensaje visible",
-        "display_message_ui": "Mensaje visible",
     }

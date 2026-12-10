@@ -112,7 +112,6 @@ def process_dataset_before_finish_import_stage(package: model.Package):
         missing_related_access_services_ho_id: harvest_object ids of not found right dataservices related by accessService relation
     :rtype tuple[list[str], list[Dic[str,str]]] 
     """
-    object_type = CommonPackageConstants.KEY_TYPE_DATASET_VALUE
 
     # update servedByDataservice property
     served_by_dataservices = package.get(DatasetConstants.KEY_DATASET_SERVED_BY_DATASERVICE)

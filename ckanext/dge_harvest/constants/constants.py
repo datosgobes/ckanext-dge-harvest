@@ -98,6 +98,7 @@ class CommonPackageConstants:
     KEY_EXTRAS_APPLICATION_PROFILE = 'application_profile'
     KEY_EXTRAS_APPLICATION_PROFILE_NTI_VALUE = 'nti'
     KEY_EXTRAS_APPLICATION_PROFILE_DCAT_AP_ES_100_VALUE = 'dcatapes_100'
+    KEY_EXTRAS_EDITORIAL_NOTE = 'editorial_note'
     KEY_TYPE = 'type'
     KEY_RESOURCES = 'resources'
     KEY_METADATA_MODIFIED = 'metadata_modified'
@@ -133,6 +134,7 @@ class DatasetConstants(CommonPackageConstants):
     KEY_DATASET_SPATIAL = 'spatial'
     KEY_DATASET_TEMPORAL_COVERAGE = 'coverage_new'
     KEY_DATASET_NORMATIVE = 'conforms_to'
+    KEY_DATASET_ANOTHER_IDENTIFIER = 'another_identifier'
 
 
 class DataserviceConstants(CommonPackageConstants):
@@ -149,14 +151,16 @@ class DataserviceConstants(CommonPackageConstants):
 
 class HarvesterConstants:
     #ERROR ACCESS, DOWNLOAD AND PARSER TO RDF URL
-    CATALOG_PARSER_ERROR_URL = '[Error al parsear el cat\u00E1logo en la URL: {}] {}. El feed no ha sido procesado.'
-    CATALOG_PARSER_ERROR = '[Error al parsear el cat\u00E1logo dcat] {}. El feed no ha sido procesado.'
+    CATALOG_PARSER_ERROR_URL = '[Error al parsear el cat\u00E1logo en la URL: {}] {}. El archivo no ha sido procesado.'
+    CATALOG_PARSER_ERROR = '[Error al parsear el cat\u00E1logo dcat] {}. El archivo no ha sido procesado.'
 
     UNEXPECTED_ERROR = '{}: {}'
 
     UNEXPECTED_MULTIPLE_OBJECTS = "Varios objetos encontrados"
 
-    UNEXPECTED_PUBLISHER_CATALOG_OWNER_SOURCE = 'La organizaci\u00F3n publicadora del cat\u00E1logo no se corresponde con la organizaci\u00F3n asociada al harvest source'
+    UNEXPECTED_PUBLISHER_CATALOG_OWNER_SOURCE = 'La organizaci\u00F3n publicadora del cat\u00E1logo no se corresponde con la organizaci\u00F3n asociada a la fuente de federaci\u00F3n'
+
+    UNEXPECTED_CATALOGO_WITHOUT_URI = 'El cat\u00E1logo no tiene bien cumplimentado dcat:Catalog (debe ser similar a este ejemplo <dcat:Catalog rdf:about="http://dcat-ap-es.ejemplo.org/catalogo">)'
 
     LOG_CATALOG_ERROR_SUMMARY = '''ERROR/WARNING SUMMARY IN GATHER STAGE FOR THE CATALOG WITH URIRef {}:
                         \n\tcatalog warnings={},
@@ -178,6 +182,15 @@ class ExportCatalogConstants:
     DATASET = 'Dataset'
     DISTRIBUTION = 'Distribuci\u00F3n'
     DATASERVICE = 'DataService'
+
+    EXPORT_SCOPE_FULL = 'full'
+    EXPORT_SCOPE_OPEN = 'open'
+    EXPORT_SCOPE_PROTECTED = 'protected'
+
+    EXPORT_PROFILE_INTERNAL = 'internal'
+    EXPORT_PROFILE_EDP_FULL = 'edp_full'
+    EXPORT_PROFILE_EDP_OPEN = 'edp_open'
+    EXPORT_PROFILE_EDP_PROTECTED = 'edp_protected'
 
 class RDFStoreConstants:
 

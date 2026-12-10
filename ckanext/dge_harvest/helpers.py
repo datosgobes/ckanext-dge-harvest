@@ -18,6 +18,7 @@
 import ckanext.dge_scheming.helpers as dsh
 import ckanext.scheming.helpers as sh
 import ckanext.harvest.helpers as hh
+import ckanext.dge.helpers as dh
 from ckan.plugins.toolkit import config
 from ckan.lib.i18n import get_available_locales
 import pytz
@@ -197,6 +198,7 @@ def dge_harvest_organizations_available():
     context = {'ignore_auth': True}
     data_dict = {'all_fields': True, 'include_dataset_count': False, 'include_extras':True}
     organizations = tk.get_action('organization_list')(context, data_dict)
+    log.info("Available organizations %s" % (len(organizations)))
     for organization in organizations or []:
         organization_id = organization.get('id', None)
         organization_name = organization.get('title', None) or organization.get('display_name', '')
@@ -205,7 +207,7 @@ def dge_harvest_organizations_available():
             value = _get_extra_value(extras, ConfigConstants.ORG_PROP_ID_UD_ORGANICA)
             if value and value not in idminhap_organizations:
                 idminhap_organizations[value] = [organization_id, organization_name]
-    log.info(f'[dge_harvest_organizations_available] End method in {time.time() - ini}')
+    #log.info(f'[dge_harvest_organizations_available] End method in {time.time() - ini}')
     return idminhap_organizations
 
 def dge_get_organization(org=None, include_datasets=False):
@@ -277,3 +279,6 @@ def dge_harvest_job_report(harvest_job_id, **query_params):
             'guide_label': None,
             'csv_url': None,
         }
+
+def dge_has_key_initiative_candidate(value):
+    return dh.dge_has_key_initiative_candidate(value)

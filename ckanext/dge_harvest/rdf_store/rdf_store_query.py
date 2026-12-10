@@ -20,13 +20,14 @@
 
 import logging
 import inspect
+from decimal import Decimal, InvalidOperation
 from typing import Iterator, List, Tuple
 from collections import deque
 
-from SPARQLWrapper import GET, RDF as RDF_FORMAT, JSON
+from SPARQLWrapper import GET, POST, RDF as RDF_FORMAT, JSON
 
 from urllib.error import HTTPError
-from rdflib import ConjunctiveGraph, URIRef
+from rdflib import ConjunctiveGraph, Literal, URIRef
 from rdflib.exceptions import ParserError
 from ..constants.dcat_ap_es_constants import DCAT, RDF_NAMESPACE, FOAF, XSD, ADMS
 from ..constants.dcat_ap_es_constants import DcatClassNameEnum, DCATAPESPrefixConstants
@@ -39,6 +40,29 @@ class RDFStoreQuery(RDFStoreHelper):
     '''
     Class that contains utils method to query data from RDF store (virtuso)
     '''
+
+    def _normalize_virtuoso_duration_literals(self, graph: ConjunctiveGraph) -> ConjunctiveGraph:
+        '''Normalize Virtuoso numeric duration lexicals before profile parsing.
+
+        Virtuoso can return ``xsd:duration`` values as numeric seconds (for
+        example ``1440.0`` for ``PT24M``). Convert only numeric duration
+        lexicals to ISO-8601 before the harvested graph is processed.
+        '''
+        for subject, predicate, value in list(graph):
+            if not isinstance(value, Literal) or value.datatype != XSD.duration:
+                continue
+            try:
+                seconds = Decimal(str(value))
+            except (InvalidOperation, ValueError):
+                continue
+            lexical_seconds = format(seconds.normalize(), 'f')
+            normalized_value = Literal(
+                '{}PT{}S'.format('-' if seconds < 0 else '', lexical_seconds.lstrip('-')),
+                datatype=XSD.duration,
+            )
+            graph.remove((subject, predicate, value))
+            graph.add((subject, predicate, normalized_value))
+        return graph
 
     def _build_string_cursor_filter(self, ordered_var_name: str, last_value: str = None) -> str:
         '''
@@ -180,6 +204,24 @@ class RDFStoreQuery(RDFStoreHelper):
         except (RDFStoreInternalException) as e:
             log.error(f'{method_log_prefix} An exception has occurred getting referenced {dcat_class_name} uris in graph {graph_uri}. {type(e).__name__}: {str(e)}')
             raise self._get_raise_exception(e)
+
+    @log_debug
+    def get_available_entity_uris(self, dcat_class_name, entity_uris):
+        """Return requested URIs that still have the expected RDF type."""
+        if not entity_uris:
+            return set()
+        class_uri, _ = self._get_catalog_entity_query_config(dcat_class_name)
+        graph_uri = self.get_graph_uri_to_query()
+        values = ' '.join(self._get_uriref_to_query(URIRef(uri))
+                          for uri in entity_uris)
+        query = f'''SELECT DISTINCT ?uri FROM {graph_uri} WHERE {{
+            VALUES ?uri {{ {values} }}
+            ?uri {self._get_uriref_to_query(RDF_NAMESPACE.type)} {self._get_uriref_to_query(class_uri)} .
+        }}'''
+        try:
+            return set(self.get_objects_by_query(query, 'uri', method=POST))
+        except RDFStoreInternalException as error:
+            raise self._get_raise_exception(error) from error
 
     @log_debug
     def get_distinct_objects_by_predicate(self, predicate_value: str) -> List[str]:
@@ -347,6 +389,7 @@ class RDFStoreQuery(RDFStoreHelper):
 
             query = f'CONSTRUCT {{ {construct_clause} }} WHERE {{ GRAPH {graph_uri} {{ {where_clause} }} }}'
             result_graph = self._set_execute_and_convert_sparql_query_to_virtuoso(query=query, method=GET, return_format=RDF_FORMAT)
+            result_graph = self._normalize_virtuoso_duration_literals(result_graph)
         except (RDFStoreInternalException) as e:
             log.error(f'{method_log_prefix} An exception has occurred getting data of {node_uri} from graph {graph_uri}. {type(e).__name__}: {str(e)}')
             raise self._get_raise_exception(e) from e

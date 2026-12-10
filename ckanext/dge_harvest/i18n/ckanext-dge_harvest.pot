@@ -70,6 +70,14 @@ msgstr ""
 msgid "Harvesting source successfully deactivated"
 msgstr ""
 
+#: ckanext/dge_harvest/templates/source/admin_base.html:29
+msgid "The dataset deletion process has started. This task may take a few minutes."
+msgstr ""
+
+#: ckanext/dge_harvest/templates/source/new_source_form.html:125
+msgid "The harvesting source deletion process has started. This task may take a few minutes."
+msgstr ""
+
 #: ckanext/harvest/controllers/view.py:51 ckanext/harvest/controllers/view.py:63
 #: ckanext/harvest/controllers/view.py:85 ckanext/harvest/controllers/view.py:146
 #: ckanext/harvest/controllers/view.py:184 ckanext/harvest/controllers/view.py:195
@@ -364,7 +372,7 @@ msgstr ""
 
 #: ckanext/harvest/templates/source/new_source_form.html:45
 #: ckanext/dge/assets/js/dge-slug-preview.js:58
-msgid "Internal URL associated with the federation source"
+msgid " Internal URL associated with the federation source"
 msgstr ""
 
 #: ckanext/harvest/templates/source/new_source_form.html:14

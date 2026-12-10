@@ -31,17 +31,46 @@ def log_execution(level=logging.DEBUG):
         def wrapper(*args, **kwargs):
             logger = logging.getLogger(func.__module__)
             max_len = 200
+            def truncate(value):
+                value = str(value)
+                return value[:max_len] + "...[TRUNCATE]" if len(value) > max_len else value
+
             def safe_str(value):
                 try:
                     if value is None:
                         return "None"
                     if isinstance(value, (tuple, list)):
-                        return type(value).__name__ + "(" + ", ".join(
-                            (str(item)[:max_len] + "...[TRUNCATE]" if len(str(item)) > max_len else str(item))
-                            for item in value
-                        ) + ")"
-                    value_str = str(value)
-                    return (value_str[:max_len] + "...[TRUNCATE]") if len(value_str) > max_len else value_str
+                        if not value:
+                            return f"{type(value).__name__}(total=0, shown=0, omitted=0, items=[])"
+                        total = len(value)
+                        shown = list(value) if total < 10 else list(value[:5]) + [value[-1]]
+                        items = ", ".join(safe_str(item) for item in shown)
+                        omitted = total - len(shown)
+                        return (
+                            f"{type(value).__name__}(total={total}, "
+                            f"shown={len(shown)}, omitted={omitted}, items=[{items}])"
+                        )
+                    if isinstance(value, dict):
+                        total = len(value)
+                        entries = list(value.items()) if total < 10 else list(value.items())[:5] + [next(reversed(value.items()))]
+                        items = ", ".join(
+                            f"{truncate(key)}={safe_str(item)}" for key, item in entries
+                        )
+                        omitted = total - len(entries)
+                        return (
+                            f"dict(total={total}, shown={len(entries)}, "
+                            f"omitted={omitted}, items=[{items}])"
+                        )
+                    if isinstance(value, (str, int, float, bool)):
+                        return truncate(value)
+                    if hasattr(value, 'id') or hasattr(value, 'guid'):
+                        identifiers = []
+                        for name in ('id', 'guid'):
+                            identifier = getattr(value, name, None)
+                            if identifier is not None:
+                                identifiers.append(f"{name}={truncate(identifier)}")
+                        return f"{type(value).__name__}({', '.join(identifiers)})"
+                    return type(value).__name__
                 except Exception as e:
                     logger.warning(f"Error processing log value: {type(e).__name__} - {e}")
                     return "[ERROR to process value]"
@@ -63,29 +92,24 @@ def log_execution(level=logging.DEBUG):
             else:
                 cls_name = None
 
-            # Process input params
-            named_args = {name: safe_str(value) for name, value in zip(param_names, aux_args)}
-            if "args" in param_names:
-                named_args["args"] = f"*args={safe_str(aux_args)}"
-            named_kwargs = {k: safe_str(v) for k, v in kwargs.items()}
-            logger.log(
-                level,
-                f"{'[' + cls_name + ']' if cls_name else ''}[{func.__name__}] "
-                f"Starting the method: args={named_args}, kwargs={named_kwargs}"
-            )
+            prefix = f"{'[' + cls_name + ']' if cls_name else ''}[{func.__name__}]"
+            if logger.isEnabledFor(level):
+                named_args = {name: safe_str(value) for name, value in zip(param_names, aux_args)}
+                if "args" in param_names:
+                    named_args["args"] = f"*args={safe_str(aux_args)}"
+                named_kwargs = {k: safe_str(v) for k, v in kwargs.items()}
+                logger.log(level, f"{prefix} Starting the method: args={named_args}, kwargs={named_kwargs}")
 
             # Run method
             ini = time.time()
             result = func(*args, **kwargs)
             end = time.time()
 
-            # Process output params
-            truncated_result = safe_str(result)
-            logger.log(
-                level,
-                f"{'[' + cls_name + ']' if cls_name else ''}[{func.__name__}] "
-                f"Ending the method in {end-ini} seconds with result={truncated_result}"
-            )
+            if logger.isEnabledFor(level):
+                logger.log(
+                    level,
+                    f"{prefix} Ending the method in {end-ini} seconds with result={safe_str(result)}"
+                )
             return result
         return wrapper
     return decorator

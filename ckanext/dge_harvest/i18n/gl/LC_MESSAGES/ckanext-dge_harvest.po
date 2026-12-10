@@ -70,6 +70,14 @@ msgstr "Fonte da colleita borrouse con éxito"
 msgid "Harvesting source successfully deactivated"
 msgstr "Fonte da colleita desactivada con éxito"
 
+#: ckanext/dge_harvest/templates/source/admin_base.html:29
+msgid "The dataset deletion process has started. This task may take a few minutes."
+msgstr "Iniciouse o proceso de eliminación dos conxuntos de datos. Esta tarefa pode tardar uns minutos."
+
+#: ckanext/dge_harvest/templates/source/new_source_form.html:125
+msgid "The harvesting source deletion process has started. This task may take a few minutes."
+msgstr "Iniciouse o proceso de eliminación da fonte de recolección. Esta tarefa pode tardar uns minutos."
+
 #: ckanext/harvest/controllers/view.py:51 ckanext/harvest/controllers/view.py:63 ckanext/harvest/controllers/view.py:85 ckanext/harvest/controllers/view.py:146 ckanext/harvest/controllers/view.py:184 ckanext/harvest/controllers/view.py:195 ckanext/harvest/controllers/view.py:221 ckanext/harvest/logic/auth/create.py:34 ckanext/harvest/logic/auth/delete.py:18 ckanext/harvest/logic/auth/get.py:33 ckanext/harvest/logic/auth/update.py:19
 msgid "Harvest source not found"
 msgstr "Non se atopou a fonte da colleita"
@@ -363,8 +371,8 @@ msgstr "Indique unha URL externa válida onde se aloxará o RDF que se desexa fe
 
 #: ckanext/harvest/templates/source/new_source_form.html:45
 #: ckanext/dge/assets/js/dge-slug-preview.js:58
-msgid "Internal URL associated with the federation source"
-msgstr "URL interna asociada á fonte de federación"
+msgid " Internal URL associated with the federation source"
+msgstr " URL interna asociada á fonte de federación"
 
 #: ckanext/harvest/templates/source/new_source_form.html:14
 msgid "Title"

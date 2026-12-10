@@ -42,13 +42,14 @@ def test_add_errormsg_keeps_parallel_dataset_detail():
 
     profile._add_errormsg("Falta título", isCatalog=False, prefix="Distribución")
 
-    assert profile.dataset_errors == ["[Distribución]Falta título"]
+    assert profile.dataset_errors == ["[Distribución] Falta título"]
     assert profile.dataset_error_details == [
         {
             "level": "error",
             "scope": "dataset",
-            "message": "[Distribución]Falta título",
+            "message": "[Distribución] Falta título",
             "resource_uri": "https://example.test/resource/1",
+            "exception": None,
             "prefix": "Distribución",
         }
     ]
@@ -66,6 +67,7 @@ def test_add_warningmsg_keeps_parallel_catalog_detail():
             "scope": "catalog",
             "message": "Idioma no soportado",
             "resource_uri": "https://example.test/resource/1",
+            "exception": None,
         }
     ]
 
@@ -85,8 +87,9 @@ def test_add_errormsg_accepts_explicit_resource_uri():
         {
             "level": "error",
             "scope": "distribution",
-            "message": "[Distribución]Formato no soportado",
+            "message": "[Distribución] Formato no soportado",
             "resource_uri": "https://example.test/distribution/9",
+            "exception": None,
             "prefix": "Distribución",
         }
     ]

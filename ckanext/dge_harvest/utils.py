@@ -34,6 +34,7 @@ from ckanext.harvest.model import (HarvestJob)
 from .decorators import log_debug, log_info
 from .constants import CommonPackageConstants, HarvesterConstants
 from ckanext.dcat.profiles import CleanedURIRef
+from ckanext.dge_scheming.constants import DataEntityClassifier
 
 _ = toolkit._
 
@@ -43,6 +44,12 @@ DATASERVICE = "dataservice"
 CATALOGO = "catalogo"
 HTTP_SCHEME = 'http:'
 HTTPS_SCHEME = 'https:'
+
+PROTECTED_ACCESS_RIGHTS = {
+    'http://publications.europa.eu/resource/authority/access-right/NON_PUBLIC',
+    'http://publications.europa.eu/resource/authority/access-right/RESTRICTED',
+}
+HVD_APPLICABLE_LEGISLATION = 'http://data.europa.eu/eli/reg_impl/2023/138/oj'
 
 def _build_package_uri(data_dict, subdirectory):
     method_log_prefix = f'[{inspect.currentframe().f_code.co_name}]'
@@ -300,27 +307,47 @@ def get_format_from_extension(extension:str) -> str:
     return rdf_format
 
 @log_debug
-def check_hvd_entity(graph_to_check:Graph, entity_uri_to_check:str) -> bool:
-    '''
-    Checks if an entity is marked or should be considered as hvd entity
-    
-    :param graph_to_check: graph of the entity to be checked
-    :type graph_to_check: Graph
-    
-    :param entity_uri_to_check: entity uri to be checked
-    :type entity_uri_to_check: str
-    
-    :returns True if entity is marked as hvd entity, False in other case
-    :rtype bool
-    '''
-    is_marked_as_hvd_entity = False
-    if graph_to_check:
-        is_marked_as_hvd_entity = any(graph_to_check.triples((
-            from_str_to_uriref(entity_uri_to_check), 
-            from_str_to_uriref("http://data.europa.eu/r5r/applicableLegislation"), 
-            from_str_to_uriref("http://data.europa.eu/eli/reg_impl/2023/138/oj")
-            )))
-    return is_marked_as_hvd_entity
+def check_hvd_entity(editorial_note: str) -> bool:
+    """Return whether the stored editorial classifier identifies an HVD."""
+    return editorial_note == DataEntityClassifier.HVD
+
+
+def is_marked_as_protected(access_right_value):
+    """Return whether an access-right value marks an entity as protected."""
+    if not access_right_value:
+        return False
+    values = (access_right_value
+              if isinstance(access_right_value, (list, tuple, set))
+              else (access_right_value,))
+    return any(value in PROTECTED_ACCESS_RIGHTS for value in values)
+
+
+def is_marked_as_hvd(applicable_legislation_value):
+    """Return whether applicable legislation identifies an HVD entity."""
+    if not applicable_legislation_value:
+        return False
+    values = (applicable_legislation_value
+              if isinstance(applicable_legislation_value, (list, tuple, set))
+              else (applicable_legislation_value,))
+    return HVD_APPLICABLE_LEGISLATION in values
+
+
+def get_entity_classifier(package_type, application_profile,
+                          access_right_value, applicable_legislation_value):
+    """Calculate the editorial classifier for a federated entity.
+
+    ``package_type`` is part of the shared API so datasets and dataservices
+    use the same classification rules.
+    """
+    if application_profile == CommonPackageConstants.KEY_EXTRAS_APPLICATION_PROFILE_NTI_VALUE:
+        return DataEntityClassifier.NTI
+    if application_profile == CommonPackageConstants.KEY_EXTRAS_APPLICATION_PROFILE_DCAT_AP_ES_100_VALUE:
+        if is_marked_as_protected(access_right_value):
+            return DataEntityClassifier.PROTECTED
+        if is_marked_as_hvd(applicable_legislation_value):
+            return DataEntityClassifier.HVD
+        return DataEntityClassifier.DCAT_AP_ES
+    return DataEntityClassifier.UNKNOWN
 
 def generate_graph_uri_from_source_and_job(source_id, job_id):
     if source_id and job_id:
@@ -366,7 +393,6 @@ def generate_graph_uri_from_job(harvest_job: HarvestJob) -> str:
     graph_uri = generate_graph_uri_from_source_and_job(harvest_job.source_id, harvest_job.id)
     return graph_uri
 
-@log_debug
 def get_value_of_an_extras_key_from_dict(data_dict:dict[str, object], key:str) -> str:
     """Get the key value of an extra
 
@@ -381,6 +407,9 @@ def get_value_of_an_extras_key_from_dict(data_dict:dict[str, object], key:str) -
     """
     value = None
     if data_dict and key:
+        value = data_dict.get(key)
+        if value is not None:
+            return value
         for extra in data_dict.get(CommonPackageConstants.KEY_EXTRAS, []):
             if extra.get('key', None) == key:
                 value = extra.get('value', None)

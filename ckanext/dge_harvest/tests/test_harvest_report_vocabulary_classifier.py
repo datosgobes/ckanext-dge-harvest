@@ -21,7 +21,6 @@
 """Unit tests for vocabulary functional classification."""
 
 from ckanext.dge_harvest.services.report.harvest_report_vocabulary_classifier import (
-    build_vocabulary_message_code,
     REPORT_PHASE_VALIDATION,
     VOCABULARY_REASON_INVALID_VALUE,
     get_vocabulary_error_message_code,
@@ -30,20 +29,20 @@ from ckanext.dge_harvest.services.report.harvest_report_vocabulary_classifier im
 
 def test_get_vocabulary_error_message_code_returns_current_code():
     code = get_vocabulary_error_message_code(
-            phase=REPORT_PHASE_VALIDATION,
-            reason=VOCABULARY_REASON_INVALID_VALUE,
-        )
+        phase=REPORT_PHASE_VALIDATION,
+        reason=VOCABULARY_REASON_INVALID_VALUE,
+    )
 
-    assert code == build_vocabulary_message_code("E", "4", 2)
+    assert code == "E4302"
 
 
 def test_get_vocabulary_fallback_error_message_codefor_phase_uses_validation_default():
     code = get_vocabulary_error_message_code(phase="validation")
 
-    assert code == build_vocabulary_message_code("E", "4", 1)
+    assert code == "E4301"
 
 
 def test_get_vocabulary_fallback_error_message_codefor_phase_falls_back_for_unknown_phase():
     code = get_vocabulary_error_message_code(phase="storage")
 
-    assert code == build_vocabulary_message_code("E", "4", 1)
+    assert code == "E2301"

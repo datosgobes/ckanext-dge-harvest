@@ -18,16 +18,21 @@
 # coding=utf-8
 import logging
 import inspect
+import os
 import time
+from collections import Counter
 from typing import List
 from ckan.plugins.toolkit import config
 import xml.etree.ElementTree as ET
 from ..constants.dcat_ap_es_constants import RDF, FOAF, DCT, DCAT
 from ..constants import DCATAPESConfigConstants as ConfigConstants, DCATAPESPrefixConstants
-from .rdf_xml_parser_base import RDFXmlParserBase, RDFXmlParserConstants
+from .rdf_xml_parser_base import RDFXmlParserBase, RDFXmlParserConstants, RDFXmlParserException
 from ..harvester_config_reader import HarvesterConfigReader
 from rdflib import Graph, URIRef, Literal
 from ..decorators import log_debug
+from .rdf_export_paths import RDFExportPaths
+from .rdf_xml_parser_result import RDFXmlParserResult
+
 log = logging.getLogger(__name__)
 
 """
@@ -35,8 +40,8 @@ log = logging.getLogger(__name__)
 """
 class RDFXmlParser(RDFXmlParserBase):
     @log_debug
-    def __init__(self, filepath_rdf_root_catalog:str, config_reader:HarvesterConfigReader, template:str, available_organizations: dict[str, List[str]] = None):
-        super().__init__(filepath_rdf_root_catalog, config_reader, available_organizations)
+    def __init__(self, export_paths:RDFExportPaths, template:str, available_organizations: dict[str, List[str]] = None):
+        super().__init__(export_paths, available_organizations)
         self._clean_files()
         self._initialize_subcatalogs_data_block()
         self._initialize_datasets_and_dataservices_data_block()
@@ -47,6 +52,73 @@ class RDFXmlParser(RDFXmlParserBase):
         self._dataservices_size = 0
         self._subcatalogs_size = 0
         self._subcatalogs_of_main_catalog = set() # subcatalogs included in main catalog as dct:haPart
+        self._expected_federated_entities = set()
+        self._exported_federated_entities = []
+
+    def register_expected_federated_entities(self, source_id, expected):
+        """Start the bounded reconciliation for one federation batch."""
+        self._expected_federated_entities = {
+            (source_id, kind.value, uri) for kind, uri in expected}
+        self._exported_federated_entities = []
+
+    def validate_federated_entities(self):
+        """Fail when the current federated batch differs from CKAN inventory."""
+        exported = self._exported_federated_entities
+        exported_set = set(exported)
+        entity_types = {}
+        for _, kind, uri in exported:
+            entity_types.setdefault(uri, set()).add(kind)
+        errors = {
+            'missing': len(self._expected_federated_entities - exported_set),
+            'unexpected': len(exported_set - self._expected_federated_entities),
+            'duplicates': sum(
+                count > 1 for count in Counter(
+                    (kind, uri) for _, kind, uri in exported).values()),
+            'type_conflicts': sum(
+                len(kinds) > 1 for kinds in entity_types.values()),
+        }
+        if any(errors.values()):
+            raise RDFXmlParserException(
+                'Federated RDF reconciliation failed: {}'.format(
+                    ', '.join('{}={}'.format(name, count)
+                              for name, count in errors.items() if count)))
+
+    def retain_subcatalogs(self, retained_catalog_uris):
+        """Keep selected catalog blocks and their selected child relations.
+
+        Rewrites only the temporary catalog block. This keeps RDF node graphs
+        out of memory while pruning scoped federation branches.
+        """
+        retained_catalog_uris = set(retained_catalog_uris)
+        filtered_filepath = '{}.filtered'.format(self._filepath_subcatalogs)
+        retained_count = 0
+        with open(self._filepath_subcatalogs, 'r') as source, open(
+                filtered_filepath, 'w') as filtered:
+            filtered.write('{}\n'.format(
+                RDFXmlParserConstants.OPEN_ROOT_ELEMENT))
+            parser = ET.XMLPullParser(events=('end',))
+            for line in source:
+                parser.feed(line)
+                for _, catalog in parser.read_events():
+                    if catalog.tag != RDFXmlParserConstants.CATALOG_TAG:
+                        continue
+                    catalog_uri = catalog.attrib.get(
+                        RDFXmlParserConstants.RDF_ABOUT_ATTRIB_KEY)
+                    if catalog_uri in retained_catalog_uris:
+                        for relation in list(catalog.findall(
+                                RDFXmlParserConstants.DCT_HAS_PART_ATTRIB_KEY)):
+                            if relation.attrib.get(
+                                    RDFXmlParserConstants.RDF_RESOURCE_ATTRIB_KEY) not in retained_catalog_uris:
+                                catalog.remove(relation)
+                        filtered.write(ET.tostring(
+                            catalog, encoding=RDFXmlParserConstants.ENCODING).decode(
+                                RDFXmlParserConstants.ENCODING) + '\n')
+                        retained_count += 1
+                    catalog.clear()
+            parser.feed('</Root>')
+            parser.close()
+        os.replace(filtered_filepath, self._filepath_subcatalogs)
+        self._subcatalogs_size = retained_count
 
 
     def write_catalog_rdf(self):    
@@ -56,23 +128,26 @@ class RDFXmlParser(RDFXmlParserBase):
         """
         method_log_prefix = self._get_log_prefix(inspect.currentframe().f_code.co_name)
         start = time.time()
-        log.info(
-            f'{method_log_prefix} Writing final RDF catalog. '
-            f'main_subcatalogs={len(self._subcatalogs_of_main_catalog)}, '
-            f'subcatalog_nodes={self._subcatalogs_size}, datasets={self._datasets_size}, dataservices={self._dataservices_size}'
-        )
-        self._append_organization_metadata()
-        self._complete_namespaces_and_subcatalogs()
-        self._set_close_tag_in_datasets_and_dataservices_files()
-        self._open_files_process_catalog()
-        self._write_catalog_in_file()
-        self._close_files()
-        elapsed_ms = int((time.time() - start) * 1000)
-        log.info(
-            f'{method_log_prefix} Final RDF catalog written to {self._filepath_final_rdf} in {elapsed_ms} ms. '
-            f'main_subcatalogs={len(self._subcatalogs_of_main_catalog)}, '
-            f'subcatalog_nodes={self._subcatalogs_size}, datasets={self._datasets_size}, dataservices={self._dataservices_size}'
-        )
+        try:
+            self._append_organization_metadata()
+            self._complete_namespaces_and_subcatalogs()
+            self._set_close_tag_in_datasets_and_dataservices_files()
+            self._open_files_process_catalog()
+            self._write_catalog_in_file()
+            self._close_files()
+            rdf_xml_parser_result = RDFXmlParserResult(self._datasets_size, self._dataservices_size, self._subcatalogs_size, self._subcatalogs_of_main_catalog)
+            return rdf_xml_parser_result
+        except Exception as e:
+            error = f'{method_log_prefix} -> Error writing catalog rdf: {str(e)}'
+            log.error(error)
+            raise RDFXmlParserException(error) from e
+        finally:
+            elapsed_ms = int((time.time() - start) * 1000)
+            log.info(
+                f'{method_log_prefix} Final RDF catalog written to {self._filepath_final_rdf} in {elapsed_ms} ms. '
+                f'main_subcatalogs={len(self._subcatalogs_of_main_catalog)}, '
+                f'subcatalog_nodes={self._subcatalogs_size}, datasets={self._datasets_size}, dataservices={self._dataservices_size}'
+            )
 
     @log_debug
     def _complete_namespaces_and_subcatalogs(self):
@@ -81,7 +156,6 @@ class RDFXmlParser(RDFXmlParserBase):
         """
         method_log_prefix = self._get_log_prefix(inspect.currentframe().f_code.co_name)
         _filepath = self._filepath_rdf_root_catalog_template
-        log.debug(f'{method_log_prefix} Complete namespaces and subcatalogs in {_filepath}')
         # Get existing namespaces in file
         existing_namespaces = {}
         for _, elem in ET.iterparse(_filepath, events=("start-ns",)):
@@ -105,34 +179,44 @@ class RDFXmlParser(RDFXmlParserBase):
         ET.indent(_root)
         _tree.write(file_or_filename=_filepath, encoding="utf-8", xml_declaration=True)
 
-    @log_debug
-    def append_subcatalog(self, rdf, subcatalog_uri):
+    def append_subcatalog(self, rdf, subcatalog_uri, federation_source_id=None):
         """
         Refactor rdf and take only subcatalogs and append a block of datasets into self._filepath_metadata.
         """
-        self._subcatalogs_of_main_catalog.add(subcatalog_uri)
-        subcatalog = rdf
-        if isinstance(rdf, str):
-            subcatalog = self.replace_rdf_description_and_adjust_namespaces(RDFXmlParserConstants.RDF_RESOURCE_ATTRIB_KEY)
-        elif isinstance(rdf, bytes):
-            subcatalog = self.replace_rdf_description_and_adjust_namespaces(rdf.decode(RDFXmlParserConstants.ENCODING)) 
-        self._append_subcatalogs_data_block_file(subcatalog)
-        self._append_datasets_and_dataservices_data_block_file(subcatalog)
-        self._append_metadata_data_block_file(subcatalog)
-        self._close_files()
+        method_log_prefix = self._get_log_prefix(inspect.currentframe().f_code.co_name)
+        try:
+            self._subcatalogs_of_main_catalog.add(subcatalog_uri)
+            subcatalog = rdf
+            if isinstance(rdf, str):
+                subcatalog = self.replace_rdf_description_and_adjust_namespaces(RDFXmlParserConstants.RDF_RESOURCE_ATTRIB_KEY)
+            elif isinstance(rdf, bytes):
+                subcatalog = self.replace_rdf_description_and_adjust_namespaces(rdf.decode(RDFXmlParserConstants.ENCODING)) 
+            self._append_subcatalogs_data_block_file(subcatalog)
+            self._append_datasets_and_dataservices_data_block_file(
+                subcatalog, federation_source_id)
+            self._append_metadata_data_block_file(subcatalog)
+            self._close_files()
+        except Exception as e:
+            error = f'{method_log_prefix} -> Error Append subcatalog rdf: {str(e)}'
+            log.error(error)
+            raise RDFXmlParserException(error) from e
 
-    @log_debug
     def append_datasets_and_dataservices(self, rdf):
         """
         Refactor rdf and take only datasets and dataservices and append a block of datasets into self._filepath_metadata.
         """
-        processed_rdf = self.replace_rdf_description_and_adjust_namespaces(rdf)
-        self._append_datasets_and_dataservices_references_to_internal_catalog_template(processed_rdf)
-        self._append_datasets_and_dataservices_data_block_file(processed_rdf)
-        self._append_metadata_data_block_file(processed_rdf)
-        self._close_files()
+        method_log_prefix = self._get_log_prefix(inspect.currentframe().f_code.co_name)
+        try:
+            processed_rdf = self.replace_rdf_description_and_adjust_namespaces(rdf)
+            self._append_datasets_and_dataservices_references_to_internal_catalog_template(processed_rdf)
+            self._append_datasets_and_dataservices_data_block_file(processed_rdf)
+            self._append_metadata_data_block_file(processed_rdf)
+            self._close_files()
+        except Exception as e:
+            error = f'{method_log_prefix} -> Error Append Dataset and Dataservices rdf: {str(e)}'
+            log.error(error)
+            raise RDFXmlParserException(error) from e
 
-    @log_debug
     def _initialize_root_catalog_rdf_template(self, catalog):
         """
         Write catalog in _filepath_rdf_template.
@@ -142,7 +226,6 @@ class RDFXmlParser(RDFXmlParserBase):
         self._write_line(self._file_rdf_root_catalog_template, processed_catalog)
         self._close_files()
 
-    @log_debug
     def initialize_internal_subcatalog_rdf_template(self, catalog, catalog_uri):
         """
         Write catalog in _filepath_rdf_template.
@@ -154,7 +237,6 @@ class RDFXmlParser(RDFXmlParserBase):
         self._close_files()
         self._subcatalogs_size += 1
 
-    @log_debug
     def _process_catalog_rdf(self, catalog):
         """
         Write catalog in _filepath_rdf_template)
@@ -180,20 +262,17 @@ class RDFXmlParser(RDFXmlParserBase):
     #####################################
     ### append_subcatalogs_data_block ###
     #####################################
-    @log_debug
     def _append_subcatalogs_data_block_file(self,  rdf):
         self._open_subcatalogs_file_append_mode()
         self._append_subcatalogs_to_file(rdf)
         self._close_files()
 
-    @log_debug
     def _append_subcatalogs_to_file(self, rdf):
         _root_element = ET.fromstring(rdf)
         for catalog in _root_element.findall(RDFXmlParserConstants.CATALOG_TAG_NAMESPACE,self._get_namespaces()):
             self._write_line(self._file_subcatalogs, ET.tostring(catalog).decode(RDFXmlParserConstants.ENCODING))
             self._subcatalogs_size += 1
 
-    @log_debug
     def _append_referenced_elements_to_internal_subcatalog_template(self, element_list):
         _tree = ET.parse(self._filepath_rdf_internal_subcatalog_template)
         _root = _tree.getroot()
@@ -208,10 +287,7 @@ class RDFXmlParser(RDFXmlParserBase):
     ###################################################
     ### append_datasets_and_dataservices_data_block ###
     ###################################################
-    @log_debug
     def _append_datasets_and_dataservices_references_to_internal_catalog_template(self, rdf):
-        method_log_prefix = self._get_log_prefix(inspect.currentframe().f_code.co_name)
-        log.debug(f'{method_log_prefix} Appending datasets and dataservices references to file {self._filepath_rdf_internal_subcatalog_template}')
         _root_element = ET.fromstring(rdf)
         # datasets
         datasets_references_to_add = set()
@@ -228,33 +304,48 @@ class RDFXmlParser(RDFXmlParserBase):
             record_references_to_add.add(record_reference)
         self._append_referenced_elements_to_internal_subcatalog_template(record_references_to_add)
 
-    @log_debug
-    def _append_datasets_and_dataservices_data_block_file(self,  rdf):
+    def _append_datasets_and_dataservices_data_block_file(
+            self, rdf, federation_source_id=None):
         method_log_prefix = self._get_log_prefix(inspect.currentframe().f_code.co_name)
-        log.debug(f'{method_log_prefix} Appending datasets and dataservices to file {self._file_datasets_and_dataservices}')
-        self._open_datasets_and_dataservices_file_append_mode()
-        self._append_datasets_and_dataservices_to_file(rdf)
+        try:
+            self._open_datasets_and_dataservices_file_append_mode()
+            self._append_datasets_and_dataservices_to_file(
+                rdf, federation_source_id)
+        except Exception as e:
+            error = f'{method_log_prefix} -> Error Append Dataset and Dataservices data to file: {str(e)}'
+            log.error(error)
+            raise RDFXmlParserException(error) from e
         self._close_files()
 
-    @log_debug
-    def _append_datasets_and_dataservices_to_file(self, rdf):
+    def _append_datasets_and_dataservices_to_file(
+            self, rdf, federation_source_id=None):
         _root_element = ET.fromstring(rdf)
         # append datasets
         for dataset in _root_element.findall(RDFXmlParserConstants.DATASET_TAG_NAMESPACE,self._get_namespaces()):
             self._write_line(self._file_datasets_and_dataservices, ET.tostring(dataset).decode(RDFXmlParserConstants.ENCODING))
             self._datasets_size += 1
+            self._record_federated_entity(
+                federation_source_id, 'Dataset', dataset)
         # append dataservices
         for dataservice in _root_element.findall(RDFXmlParserConstants.DATASERVICE_TAG_NAMESPACE,self._get_namespaces()):
             self._write_line(self._file_datasets_and_dataservices, ET.tostring(dataservice).decode(RDFXmlParserConstants.ENCODING))
             self._dataservices_size += 1
+            self._record_federated_entity(
+                federation_source_id, 'Dataservice', dataservice)
+
+    def _record_federated_entity(self, source_id, entity_type, element):
+        """Persist one federated entity actually appended to the RDF block."""
+        if not source_id:
+            return
+        entity_uri = element.attrib.get(RDFXmlParserConstants.RDF_ABOUT_ATTRIB_KEY)
+        if entity_uri:
+            self._exported_federated_entities.append(
+                (source_id, entity_type, entity_uri))
 
     ##################################
     ### append_metadata_data_block ###
     ##################################
-    @log_debug
     def _append_metadata_data_block_file(self, rdf, return_metadata_elements_rdf_about_value=False):
-        method_log_prefix = self._get_log_prefix(inspect.currentframe().f_code.co_name)
-        log.debug(f'{method_log_prefix} Appending metadata to file {self._file_metadata}')
         self._open_metadata_file_append_mode()
         metadata_elements = self._append_metadata_to_file(rdf, return_metadata_elements_rdf_about_value)
         self._close_files()
@@ -284,7 +375,6 @@ class RDFXmlParser(RDFXmlParserBase):
                 is_an_available_organization = True
         return is_an_available_organization
 
-    @log_debug
     def _append_metadata_to_file(self, rdf, return_metadata_elements_rdf_about_value=False):
         _root_element = ET.fromstring(rdf)
         metadata_elements_rdf_about_value = [] if return_metadata_elements_rdf_about_value else None
@@ -304,8 +394,10 @@ class RDFXmlParser(RDFXmlParserBase):
         Adds the datos.gob information of the organisms used to the metadata file 
         '''
         method_log_prefix = self._get_log_prefix(inspect.currentframe().f_code.co_name)
-        log.debug(f'{method_log_prefix} Appending metadata to file {self._file_metadata}')
-        log.debug(f'{method_log_prefix} _used_organizations = {self._used_organizations}')
+        log.debug(
+            f'{method_log_prefix} Appending organization metadata. '
+            f'used_organizations_count={len(self._used_organizations or {})}'
+        )
         if self._used_organizations:
             org_graph = Graph()
             for organization_minhap, organization_name in self._used_organizations.items() or []:
@@ -320,7 +412,6 @@ class RDFXmlParser(RDFXmlParserBase):
                 self._write_line(self._file_metadata, ET.tostring(metadata).decode(RDFXmlParserConstants.ENCODING))
         self._close_files()
 
-    @log_debug
     def replace_rdf_description_and_adjust_namespaces(self, xml_content:str):
         '''
         Modify an RDF/XML by replacing rdf:Description and adjusting the namespaces.

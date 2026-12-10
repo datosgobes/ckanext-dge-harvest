@@ -40,6 +40,7 @@ from .base_profile import DGEProfile
 from . import _profile_serialize_utils, _profile_utils
 from .dcat_ap_es_profile_parse_utils_base import DGEDCATAPESProfileParseUtilsBase
 from .base_profile_parse_utils_base import BaseProfileParseUtilsBase
+from ..utils import get_entity_classifier
 from ..harvester_config_reader import HarvesterConfigReader
 from ..constants.dcat_ap_es_constants import (NAMESPACES, DCT, DCAT, DCATAP, FOAF, RDF_NAMESPACE, ADMS, TIME, XSD, RDFS, SCHEMA, PROV, ODRL, SPDX, SKOS_NAMESPACE)
 from ..decorators import log_debug, log_info
@@ -211,7 +212,6 @@ class DGEDCATAPESProfile(DGEProfile):
             log.error(f'{method_log_prefix} Exception parsing catalog {catalog_ref}. {error_msg}', exc_info=True)
         return catalog_dict
 
-    @log_debug
     def parse_dataset(self, dataset_dict, dataset_ref):
         self._initialize_parse_utils()
         self._current_resource_uri = self._get_uri_ref(dataset_ref)
@@ -414,6 +414,13 @@ class DGEDCATAPESProfile(DGEProfile):
             metadata = DCT.accessRights
             self._add_to_dictionary_if_value_not_empty(dataset_dict, DatasetConstants.KEY_DATASET_ACCESS_RIGHTS, self.parse_utils.object_uriref_value(dataset_ref, metadata), False)
 
+            dataset_dict[CommonPackageConstants.KEY_EXTRAS_EDITORIAL_NOTE] = get_entity_classifier(
+                CommonPackageConstants.KEY_TYPE_DATASET_VALUE,
+                CommonPackageConstants.KEY_EXTRAS_APPLICATION_PROFILE_DCAT_AP_ES_100_VALUE,
+                dataset_dict.get(DatasetConstants.KEY_DATASET_ACCESS_RIGHTS),
+                dataset_dict.get(DatasetConstants.KEY_DATASET_HVD_APPLICABLE_LEGISLATION),
+            )
+
             # Sample (adms:sample) optional, multiple
             metadata = ADMS.sample
             samples = self.parse_utils._get_samples(dataset_ref, metadata)
@@ -438,12 +445,10 @@ class DGEDCATAPESProfile(DGEProfile):
             sample_dict = self.parse_distribution(dataset_dict, dataset_ref, sample_ref, True)
             dataset_dict['resources'].append(sample_dict)
 
-    @log_debug
     def parse_distribution(self, dataset_dict, dataset_ref, distribution_ref, is_sample):
         method_log_prefix = self._get_log_prefix(inspect.currentframe().f_code.co_name)
         try:
 
-            log.info(f'{method_log_prefix} distribution_ref = {distribution_ref}')
             resource_dict = {}
 
             resource_dict[DistributionConstants.KEY_DISTRIBUTION_SOURCE_URI] = distribution_ref
@@ -680,6 +685,13 @@ class DGEDCATAPESProfile(DGEProfile):
             metadata = DCT.accessRights
             self._add_to_dictionary_if_value_not_empty(dataservice_dict, DataserviceConstants.KEY_DATASERVICE_ACCESS_RIGHTS, self.parse_utils.object_uriref_value(dataservice_ref, metadata), False)
 
+            dataservice_dict[CommonPackageConstants.KEY_EXTRAS_EDITORIAL_NOTE] = get_entity_classifier(
+                CommonPackageConstants.KEY_TYPE_DATASERVICE_VALUE,
+                CommonPackageConstants.KEY_EXTRAS_APPLICATION_PROFILE_DCAT_AP_ES_100_VALUE,
+                dataservice_dict.get(DataserviceConstants.KEY_DATASERVICE_ACCESS_RIGHTS),
+                dataservice_dict.get(DataserviceConstants.KEY_DATASERVICE_HVD_APPLICABLE_LEGISLATION),
+            )
+
             # License (dct:license) optional, single
             metadata = DCT.license
             self._add_to_dictionary_if_value_not_empty(dataservice_dict, DataserviceConstants.KEY_DATASERVICE_LICENSE, self.parse_utils.object_uriref_value(dataservice_ref, metadata), False)
@@ -771,7 +783,6 @@ class DGEDCATAPESProfile(DGEProfile):
             log.error(f'{method_log_prefix} [catalog_ref: {catalog_ref}.Unexpected Error {type(e).__name__}: {e}', exc_info=True)
         #log.debug(f'{method_log_prefix} Graph =\n {g.serialize(format="ttl")}')
 
-    @log_debug
     def graph_from_dataset(self, dataset_dict, dataset_ref):
         method_log_prefix = self._get_log_prefix(inspect.currentframe().f_code.co_name)
         try:
@@ -833,16 +844,24 @@ class DGEDCATAPESProfile(DGEProfile):
             _profile_serialize_utils.add_geographical_coverage(g, dataset_ref, self._get_dict_value(dataset_dict, DatasetConstants.KEY_DATASET_SPATIAL), encode_url=_is_european_export)
 
             # Identifier
-            for identifier in self._get_dict_value(dataset_dict, DatasetConstants.KEY_DATASET_IDENTIFIER) or []:
+            for identifier in _profile_serialize_utils._get_items_from_value(
+                    self._get_dict_value(dataset_dict, DatasetConstants.KEY_DATASET_IDENTIFIER)):
                 g.add((dataset_ref, DCT.identifier, Literal(str(identifier))))
 
             # Other Identifier
-            identifier_index = 1
-            for identifier in self._get_dict_value(dataset_dict, DatasetConstants.KEY_DATASET_ANOTHER_IDENTIFIER) or []:
-                identifier_ref = URIRef(f'{str(dataset_ref)}/adms_identifier/{identifier_index}')
+            for identifier in _profile_serialize_utils._decode_json_items(
+                    self._get_dict_value(dataset_dict, DatasetConstants.KEY_DATASET_ANOTHER_IDENTIFIER)):
+                identifier_ref = URIRef(identifier.get(HarvesterConstants.AI_IDENTIFIER_URI))
                 g.add((dataset_ref, ADMS.identifier, identifier_ref))
                 g.add((identifier_ref, RDF_NAMESPACE.type, ADMS.Identifier))
-                g.add((identifier_ref, SKOS_NAMESPACE.notation, Literal(str(identifier))))
+                g.add((identifier_ref, SKOS_NAMESPACE.notation, Literal(str(identifier.get(HarvesterConstants.AI_IDENTIFIER)))))
+                if dhh.dge_has_key_initiative_candidate(identifier):
+                    ai_homepage = identifier.get(HarvesterConstants.AI_HOMEPAGE)
+                    if ai_homepage:
+                        g.add((identifier_ref, FOAF.homepage, URIRef(str(ai_homepage))))
+                    for ai_page in identifier.get(HarvesterConstants.AI_PAGE) or []:
+                        if ai_page:
+                            g.add((identifier_ref, FOAF.page, URIRef(str(ai_page))))
 
             # Author
             _profile_serialize_utils.add_creators(g, dataset_ref, self._get_dict_value(dataset_dict, DatasetConstants.KEY_DATASET_CREATOR), encode_url=_is_european_export)
@@ -892,7 +911,7 @@ class DGEDCATAPESProfile(DGEProfile):
             _profile_serialize_utils._add_literal(g, dataset_ref, DCAT.spatialResolutionInMeters, self._get_dict_value(dataset_dict, DatasetConstants.KEY_DATASET_SPATIAL_RESOLUTION_IN_METERS), None)
 
             # temporal resolution
-            _profile_serialize_utils._add_literal(g, dataset_ref, DCT.temporalResolution, self._get_dict_value(dataset_dict, DatasetConstants.KEY_DATASET_TEMPORAL_RESOLUTION), XSD.Duration)
+            _profile_serialize_utils._add_literal(g, dataset_ref, DCAT.temporalResolution, self._get_dict_value(dataset_dict, DatasetConstants.KEY_DATASET_TEMPORAL_RESOLUTION), XSD.duration)
 
             # referenced by
             _profile_serialize_utils.add_resource_list_triple(g, dataset_ref, DCT.isReferencedBy, self._get_dict_value(dataset_dict, DatasetConstants.KEY_DATASET_IS_REFERENCED_BY), encode_url=_is_european_export)
@@ -915,6 +934,13 @@ class DGEDCATAPESProfile(DGEProfile):
             # access rights
             _profile_serialize_utils.add_resource_list_triple(g, dataset_ref, DCT.accessRights, [self._get_dict_value(dataset_dict, DatasetConstants.KEY_DATASET_ACCESS_RIGHTS)], encode_url=_is_european_export)
 
+            if not _is_european_export:
+                editorial_note = self._get_value_from_dict(
+                    dataset_dict, CommonPackageConstants.KEY_EXTRAS_EDITORIAL_NOTE
+                )
+                if editorial_note:
+                    g.add((dataset_ref, SKOS_NAMESPACE.editorialNote, Literal(editorial_note)))
+
             if _is_nti_dataset:
                 # Valid date
                 self._add_nti_date_triple(dataset_ref, DCT.valid,self._get_value_from_dict(dataset_dict, NTIDatasetConstants.KEY_DATASET_VALID))
@@ -928,14 +954,14 @@ class DGEDCATAPESProfile(DGEProfile):
                 self.graph_from_distribution(g, dataset_dict, dataset_ref, resource_dict, uri_resource, _is_european_export)
 
             # served_by_dataservice:
-            dataservices = self._get_dict_value(dataset_dict, DatasetConstants.KEY_DATASET_SERVED_BY_DATASERVICE)
-            for dataservice in dataservices or []:
+            dataservices = _profile_serialize_utils._get_items_from_value(
+                self._get_dict_value(dataset_dict, DatasetConstants.KEY_DATASET_SERVED_BY_DATASERVICE))
+            for dataservice in dataservices:
                 g.add((URIRef(dataservice), DCAT.servesDataset, dataset_ref))
 
         except Exception as e:
             log.error(f'{method_log_prefix} [dataset_ref: {dataset_ref}.Unexpected Error {type(e).__name__}: {e}', exc_info=True)
 
-    @log_debug
     def graph_from_distribution(self, g, dataset_dict, dataset_ref, resource_dict, resource_ref, _is_european_export):
         _is_sample = resource_dict.get(DistributionConstants.KEY_DISTRIBUTION_IS_SAMPLE, False)
         _is_nti_dataset = _profile_utils._is_nti_dataset(dataset_dict)
@@ -1012,7 +1038,7 @@ class DGEDCATAPESProfile(DGEProfile):
         _profile_serialize_utils._add_literal(g, distribution, DCAT.spatialResolutionInMeters, self._get_dict_value(resource_dict, DistributionConstants.KEY_DISTRIBUTION_SPATIAL_RESOLUTION_IN_METERS))
 
         # temporal resolution
-        _profile_serialize_utils._add_literal(g, distribution, DCT.temporalResolution, self._get_dict_value(resource_dict, DistributionConstants.KEY_DISTRIBUTION_TEMPORAL_RESOLUTION), XSD.Duration)
+        _profile_serialize_utils._add_literal(g, distribution, DCAT.temporalResolution, self._get_dict_value(resource_dict, DistributionConstants.KEY_DISTRIBUTION_TEMPORAL_RESOLUTION), XSD.duration)
 
         # checksum
         _profile_serialize_utils.add_checksum(g, dataset_ref, SPDX.checksum, self._get_dict_value(resource_dict, DistributionConstants.KEY_DISTRIBUTION_CHECKSUM), encode_url=_is_european_export)
@@ -1093,6 +1119,13 @@ class DGEDCATAPESProfile(DGEProfile):
             # AccessRights
             _profile_serialize_utils.add_resource_list_triple(g, dataservice_ref, DCT.accessRights, [self._get_dict_value(dataservice_dict, DataserviceConstants.KEY_DATASERVICE_ACCESS_RIGHTS)], encode_url=_is_european_export)
 
+            if not _is_european_export:
+                editorial_note = self._get_value_from_dict(
+                    dataservice_dict, CommonPackageConstants.KEY_EXTRAS_EDITORIAL_NOTE
+                )
+                if editorial_note:
+                    g.add((dataservice_ref, SKOS_NAMESPACE.editorialNote, Literal(editorial_note)))
+
             # License
             _profile_serialize_utils.add_resource_list_triple(g, dataservice_ref, DCT.license, [self._get_dict_value(dataservice_dict, DataserviceConstants.KEY_DATASERVICE_LICENSE)], encode_url=_is_european_export)
 
@@ -1103,7 +1136,7 @@ class DGEDCATAPESProfile(DGEProfile):
             log.error(f'{method_log_prefix} [dataservice_ref: {dataservice_ref}.Unexpected Error {type(e).__name__}: {e}', exc_info=True)
 
     def _get_config_reader(self, data_dict):
-        DEFAULT_CONFIG_FILEPATH = config.get('ckanext.dge_harvest.dcat_ap_es_1_0_0.config.filepath', '')
+        DEFAULT_CONFIG_FILEPATH = config.get('ckanext.dge_harvest.export.config.filepath', '')
         config_reader =  data_dict.get(SerializerConstants.CONFIG_READER, None)
         if not config_reader:
             config_reader = HarvesterConfigReader(DEFAULT_CONFIG_FILEPATH)

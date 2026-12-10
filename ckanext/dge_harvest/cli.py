@@ -25,7 +25,13 @@ import time
 from ckan import model
 import ckan.plugins.toolkit as tk
 import ckanext.dge_harvest.utils as utils
+from ckanext.harvest.model import HarvestJob, HarvestSource
+from .export.rdf_export_scope import RDFExportScope
+from .harvesters.utils.harvester_utils import (
+    remove_graphs_of_previous_harvesting_from_source_id,
+)
 from .rdf_store  import RDFStoreException
+
 
 def get_commands():
     return [dge_harvester]
@@ -80,12 +86,20 @@ def _set_context():
         'ignore_auth': True,
     }
 
+
+def _run_rdf_export(ctx, action_name, filename):
+    """Execute one RDF export action using the CKAN CLI request context."""
+    flask_app = ctx.meta["flask_app"]
+    with flask_app.test_request_context():
+        return tk.get_action(action_name)(_set_context(), {
+            'format': 'rdf',
+            'filename': filename,
+        })
+
 @dge_harvester.command("catalog_rdf")
 @click.option("--filename", type=click.STRING, default=None, help='Filename in which the export is generated')
-@click.option("--compress", is_flag = True, type=click.BOOL, help='If is included, the file will be compress in .gz')
 @click.pass_context
-def catalog_rdf(ctx, filename, compress):
-
+def catalog_rdf(ctx, filename):
     method_log_prefix = '[CliDgeHarvest][generate_catalog]'
     click.secho('{0} Init method. Inputs: _format={1}'.format(method_log_prefix,'rdf'))
 
@@ -96,9 +110,12 @@ def catalog_rdf(ctx, filename, compress):
         data_dict = {
             'format': 'rdf',
             'filename': filename,
-            'compress' : compress
         }
-        catalog = tk.get_action('dge_harvest_catalog_show')(context,data_dict)
+        result = tk.get_action('dge_harvest_catalog_show')(context,data_dict)
+        if result:
+            click.secho('Catalog generation RDF Result: OK')
+        else:
+            click.secho('Catalog generation RDF Result: Error')
 
     click.secho('{0} End method'.format(method_log_prefix))
 
@@ -126,10 +143,8 @@ def catalog_csv(ctx, filename, compress):
 
 @dge_harvester.command("catalog_rdf_EDP")
 @click.option("--filename", type=click.STRING, default=None, help='Filename in which the export is generated')
-@click.option("--compress", is_flag = True, type=click.BOOL, help='If is included, the file will be compress in .gz')
 @click.pass_context
-def catalog_rdf_EDP(ctx, filename, compress):
-
+def catalog_rdf_EDP(ctx, filename):
     method_log_prefix = '[CliDgeHarvest][generate_catalog]'
     click.secho('{0} Init method. Inputs: _format={1}'.format(method_log_prefix,'rdf'))
 
@@ -140,11 +155,64 @@ def catalog_rdf_EDP(ctx, filename, compress):
         data_dict = {
             'format': 'rdf',
             'filename': filename,
-            'compress' : compress
         }
-        catalog = tk.get_action('dge_harvest_catalog_show_edp')(context,data_dict)
+        result = tk.get_action('dge_harvest_catalog_show_edp')(context,data_dict)
+        if result:
+            click.secho('Catalog generation RDF EDP Result: OK')
+        else:
+            click.secho('Catalog generation RDF EDP Result: Error')
 
     click.secho('{0} End method'.format(method_log_prefix))
+
+
+@dge_harvester.command("catalog_rdf_EDP_open")
+@click.option("--filename", type=click.STRING, default=None, help='Filename in which the export is generated')
+@click.pass_context
+def catalog_rdf_EDP_open(ctx, filename):
+    """Generate the EDP catalog for open entities."""
+    if not _run_rdf_export(ctx, 'dge_harvest_catalog_show_edp_open', filename):
+        raise click.ClickException('EDP open RDF export failed')
+
+
+@dge_harvester.command("catalog_rdf_EDP_protected")
+@click.option("--filename", type=click.STRING, default=None, help='Filename in which the export is generated')
+@click.pass_context
+def catalog_rdf_EDP_protected(ctx, filename):
+    """Generate the EDP catalog for protected datasets."""
+    if not _run_rdf_export(ctx, 'dge_harvest_catalog_show_edp_protected', filename):
+        raise click.ClickException('EDP protected RDF export failed')
+
+
+@dge_harvester.command("catalog_rdf_EDP_open_protected")
+@click.option("--open-filename", type=click.STRING, default=None, help='Filename for the open export')
+@click.option("--protected-filename", type=click.STRING, default=None, help='Filename for the protected export')
+@click.pass_context
+def catalog_rdf_EDP_open_protected(ctx, open_filename, protected_filename):
+    """Generate the open and protected EDP catalogs independently."""
+    open_result = _run_rdf_export(
+        ctx, 'dge_harvest_catalog_show_edp_open', open_filename)
+    protected_result = _run_rdf_export(
+        ctx, 'dge_harvest_catalog_show_edp_protected', protected_filename)
+    if not open_result or not protected_result:
+        raise click.ClickException('One or more EDP RDF exports failed')
+
+
+@dge_harvester.command("catalog_rdf_internal_EDP_open_protected")
+@click.option("--internal-filename", type=click.STRING, default=None, help='Filename for the internal export')
+@click.option("--open-filename", type=click.STRING, default=None, help='Filename for the open export')
+@click.option("--protected-filename", type=click.STRING, default=None, help='Filename for the protected export')
+@click.pass_context
+def catalog_rdf_internal_EDP_open_protected(
+        ctx, internal_filename, open_filename, protected_filename):
+    """Generate internal, EDP open and EDP protected catalogs independently."""
+    internal_result = _run_rdf_export(
+        ctx, 'dge_harvest_catalog_show', internal_filename)
+    open_result = _run_rdf_export(
+        ctx, 'dge_harvest_catalog_show_edp_open', open_filename)
+    protected_result = _run_rdf_export(
+        ctx, 'dge_harvest_catalog_show_edp_protected', protected_filename)
+    if not internal_result or not open_result or not protected_result:
+        raise click.ClickException('One or more RDF exports failed')
 
 @dge_harvester.command("clear_old_harvest_jobs")
 @click.argument(u"source_id", default=None, required=False)
@@ -171,6 +239,61 @@ def clear_old_harvest_jobs(ctx, source_id):
             click.echo('Cleared job history for any harvest source')
 
     click.secho('{0} End method'.format(method_log_prefix))
+
+
+@dge_harvester.command("clean_old_harvest_graphs")
+@click.argument('source', default=None, required=False)
+def clean_old_harvest_graphs(source):
+    """Delete obsolete federation graphs, optionally selected by ID or name."""
+    sources = ([_get_harvest_source_id(source)] if source else [
+        source.id for source in RDFExportScope().get_dcatapes_export_sources(
+            active_entities_only=False)])
+    summary = {'checked': 0, 'deleted': 0, 'skipped': 0, 'errors': 0}
+    for current_source_id in sources:
+        current_source_name = _get_harvest_source_name(current_source_id)
+        summary['checked'] += 1
+        active = model.Session.query(HarvestJob.id).filter(
+            HarvestJob.source_id == current_source_id,
+            HarvestJob.status == 'Running').first()
+        if active:
+            summary['skipped'] += 1
+            click.echo('Skipped active harvest source={} source_name={} job={}'.format(
+                current_source_id, current_source_name, active[0]))
+            continue
+        try:
+            result = remove_graphs_of_previous_harvesting_from_source_id(
+                current_source_id, return_summary=True,
+                source_name=current_source_name)
+            summary['deleted'] += result['deleted_graphs']
+            for graph_name in result['deleted_graph_names']:
+                click.echo('Deleted graph source={} source_name={} job={} graph={}'.format(
+                    current_source_id, current_source_name,
+                    graph_name.rsplit(':', 1)[-1], graph_name))
+        except Exception as error:
+            summary['errors'] += 1
+            click.echo('Error cleaning {}: {}'.format(current_source_id, error), err=True)
+    click.echo('checked={checked} deleted={deleted} skipped={skipped} errors={errors}'.format(
+        **summary))
+    if summary['errors']:
+        raise click.ClickException('One or more graph cleanups failed')
+
+
+def _get_harvest_source_id(source):
+    """Resolve a harvest source ID or its CKAN source package name safely."""
+    sources = model.Session.query(HarvestSource.id).join(
+        model.Package, HarvestSource.id == model.Package.id).filter(
+            (HarvestSource.id == source) | (model.Package.name == source)).limit(2).all()
+    if not sources:
+        raise click.ClickException('Harvest source not found: {}'.format(source))
+    if len(sources) > 1:
+        raise click.ClickException('Ambiguous harvest source: {}'.format(source))
+    return sources[0][0]
+
+
+def _get_harvest_source_name(source_id):
+    """Return the CKAN source package name, falling back to its ID."""
+    return model.Session.query(model.Package.name).filter(
+        model.Package.id == source_id).scalar() or source_id
 
 @dge_harvester.command("get_running_harvest_jobs")
 @click.argument(u"minutes", type=click.INT, default=-1)

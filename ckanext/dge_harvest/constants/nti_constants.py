@@ -132,10 +132,10 @@ class NTIDatasetConstants(DatasetConstants):
 class NTIHarvesterConstants(HarvesterConstants):
     
     # ERROR/WARNING CATALOG MESSAGES
-    CATALOG_VALIDATION_ERRORS_URL = '[Errores al tratar el cat\u00E1logo en la URL: {}] {}. El feed no ha sido procesado.'
-    CATALOG_VALIDATION_ERROR_URL = '[Error al tratar el cat\u00E1logo en la URL: {}] {}. El feed no ha sido procesado.'
-    CATALOG_VALIDATION_ERRORS = '[Errores al tratar el cat\u00E1logo] {}. El feed no ha sido procesado.'
-    CATALOG_VALIDATION_ERROR = '[Error al tratar el cat\u00E1logo. {}] El feed no ha sido procesado.'
+    CATALOG_VALIDATION_ERRORS_URL = '[Errores al tratar el cat\u00E1logo en la URL: {}] {}. El archivo no ha sido procesado.'
+    CATALOG_VALIDATION_ERROR_URL = '[Error al tratar el cat\u00E1logo en la URL: {}] {}. El archivo no ha sido procesado.'
+    CATALOG_VALIDATION_ERRORS = '[Errores al tratar el cat\u00E1logo] {}. El archivo no ha sido procesado.'
+    CATALOG_VALIDATION_ERROR = '[Error al tratar el cat\u00E1logo. {}] El archivo no ha sido procesado.'
     CATALOG_VALIDATION_WARNINGS_URL = '[Warning al tratar el cat\u00E1logo en la URL: {}] {}.'
     CATALOG_VALIDATION_WARNING_URL = '[Warning al tratar el cat\u00E1logo en la URL: {}] {}.'
     CATALOG_VALIDATION_WARNINGS = '[Warnings al tratar el cat\u00E1logo] {}.'

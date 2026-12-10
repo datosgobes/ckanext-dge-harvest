@@ -22,13 +22,20 @@ import re
 from typing import List
 import xml.etree.ElementTree as ET
 from urllib.parse import urlsplit
-from ..harvester_config_reader import HarvesterConfigReader
-from ..constants.dcat_ap_es_constants import DCATAPESConfigConstants as ConfigConstants
+#from ..harvester_config_reader import HarvesterConfigReader
+#from ..constants.dcat_ap_es_constants import DCATAPESConfigConstants as ConfigConstants
 from ..constants.dcat_ap_es_constants import NAMESPACES, RDF_PREFIX, DCT_PREFIX, DCAT_PREFIX
 from ..helpers import dge_harvest_organizations_available
 from ..decorators import log_debug
+from datetime import datetime
+from pathlib import Path
+from .rdf_export_paths import RDFExportPaths
 
 log = logging.getLogger(__name__)
+
+class RDFXmlParserException(Exception):
+  pass
+
 
 class RDFXmlParserConstants:
 # FILES PROCESSORS
@@ -72,46 +79,65 @@ class RDFXmlParserConstants:
 """
 class RDFXmlParserBase:
 
+    _filepath_final_rdf = ''
+    _file_final_rdf = None
+    _filepath_rdf_root_catalog_template = ''
+    _file_rdf_root_catalog_template = None
+    _filepath_rdf_internal_subcatalog_template = ''
+    _file_rdf_internal_subcatalog_template = None
+    _filepath_datasets_dataservices = ''
+    _file_datasets_and_dataservices = None
+    _filepath_metadata = ''
+    _file_metadata = None
+    _filepath_subcatalogs = ''
+    _file_subcatalogs_rdf_template = None
+    _namespaces = None
+    _available_organizations = None
+    _used_organizations = None
+    
     def _get_log_prefix(self, method_name):
         return f'[{self.__class__.__name__}][{method_name}]'
 
     @log_debug
-    def __init__(self, filepath_rdf_root_catalog:str, config_reader:HarvesterConfigReader, available_organizations: dict[str, List[str]] = None):        
+    def __init__(self, export_paths:RDFExportPaths, available_organizations: dict[str, List[str]] = None):        
+
+        self._validate_export_paths(export_paths)
         # Final catalog file that contains all export data
-        self._filepath_final_rdf = filepath_rdf_root_catalog 
+        self._filepath_final_rdf = export_paths.filepath_final_rdf
         self._file_final_rdf = None
-        
+
         # Template file where refactor and process datasets and metadata
-        self._filepath_rdf_root_catalog_template = config_reader.get_property(ConfigConstants.SECTION_RDF_EXPORT, 'rdf.export.root_catalog_template.filepath', '/mnt/gmv/sync/datosgobes.rdf')
+        self._filepath_rdf_root_catalog_template = export_paths.filepath_rdf_root_catalog_template
         self._file_rdf_root_catalog_template = None
         
         # Template file where refactor and process catalog with manual and NTI datatets and dataservices
-        self._filepath_rdf_internal_subcatalog_template = config_reader.get_property(ConfigConstants.SECTION_RDF_EXPORT, 'rdf.export.internal_subcatalog_template.filepath', '/mnt/gmv/sync/datosgobes_subcatalog.rdf')
-        self._file_rdf_internal_subcatalog_template = None
+        self._filepath_rdf_internal_subcatalog_template = export_paths.filepath_rdf_internal_subcatalog_template
         
         # Datasets and dataservices file
-        self._filepath_datasets_dataservices = config_reader.get_property(ConfigConstants.SECTION_RDF_EXPORT,'rdf.export.datasets_dataservices.filepath', '/mnt/gmv/sync/datasets_dataservices.xml')
+        self._filepath_datasets_dataservices = export_paths.filepath_datasets_dataservices
         self._file_datasets_and_dataservices = None
         
         # Metadata file: distributions, language...
-        self._filepath_metadata = config_reader.get_property(ConfigConstants.SECTION_RDF_EXPORT,'rdf.export.metadata.filepath', '/mnt/gmv/sync/metadata.xml')
+        self._filepath_metadata = export_paths.filepath_metadata
         self._file_metadata = None
         
         # Subtalogs file
-        self._filepath_subcatalogs = config_reader.get_property(ConfigConstants.SECTION_RDF_EXPORT,'rdf.export.subcatalogs.filepath', '/mnt/gmv/sync/subcatalogs.xml')
-        self._file_subcatalogs_rdf_template = None
+        self._filepath_subcatalogs = export_paths.filepath_subcatalogs
 
         self._namespaces = RDFXmlParserConstants.DEFAULT_NAMESPACES
-        self._available_organizations =  available_organizations or dge_harvest_organizations_available()
-        self._used_organizations = {}
+        # available organizations in http://datos.gob.es/recurso/sector-publico/org/Organismo
+        self._available_organizations =  available_organizations or dge_harvest_organizations_available() # dictionary [<dir3>]=[<group_id>, <name_organization>]
+
+        self._used_organizations = {} # dicionary key = dir3, value=name
 
     def _write_line(self, file, line):
         method_log_prefix = self._get_log_prefix(inspect.currentframe().f_code.co_name)
         try:
-            file.write(line)
+            file.write(line.rstrip('\n') + '\n')
         except Exception as e:
-            log.error(f'{method_log_prefix} Error writting line in file {file.name if file else "None"}, line {line}. Exception {type(e)}: {str(e)}')
-            self._close_files()
+            error = f'{method_log_prefix} -> Error writting line in file {file.name if file else "None"}, line {line}. Exception {type(e)}: {str(e)}'
+            log.error(error)
+            raise RDFXmlParserException(error) from e
         return file
 
     def _open_rdf_final_file(self):
@@ -168,11 +194,11 @@ class RDFXmlParserBase:
         try:
             file = open(filepath, mode)
         except Exception as e:
-            log.error(f'{method_log_prefix} Error opening file {filepath}: {str(e)}')
+            error = f'{method_log_prefix} -> Error opening file {filepath}: {str(e)}'
             self._close_files()
+            raise RDFXmlParserException(error) from e
         return file
 
-    @log_debug
     def _close_files(self):
         self._close_file(self._file_final_rdf)
         self._close_file(self._file_rdf_root_catalog_template)
@@ -185,12 +211,10 @@ class RDFXmlParserBase:
         if file and not file.closed:
             file.close()
 
-    @log_debug
     def _clean_file(self, filepath):
         file = self._open_file(filepath, RDFXmlParserConstants.WRITE_MODE)
         self._close_file(file)
 
-    @log_debug
     def _clean_files(self):
         self._clean_file(self._filepath_rdf_root_catalog_template)
         self._clean_file(self._filepath_rdf_internal_subcatalog_template)
@@ -199,36 +223,27 @@ class RDFXmlParserBase:
         self._clean_file(self._filepath_subcatalogs)
 
     ## Initialize data blocks files
-    @log_debug
     def _initialize_subcatalogs_data_block(self):
         """
         Refactor rdf and take only subcatalogs and write them into self._filepath_subcatalogs.
         Warning this function overwrite the file.
         """
-        method_log_prefix = self._get_log_prefix(inspect.currentframe().f_code.co_name)
-        log.debug(f'{method_log_prefix} Writting subcatalogs into {self._filepath_subcatalogs}' )
         self._open_subcatalogs_file_write_mode()
         self._initialize_template_file(self._file_subcatalogs)
 
-    @log_debug
     def _initialize_datasets_and_dataservices_data_block(self):
         """
         Refactor rdf and take only datasets and dataservices and write them into self._filepath_datasets_dataservices.
         Warning this function overwrite the file.
         """
-        method_log_prefix = self._get_log_prefix(inspect.currentframe().f_code.co_name)
-        log.debug(f'{method_log_prefix} Writting datasets into %s', self._filepath_datasets_dataservices)
         self._open_datasets_and_dataservices_file_write_mode()
         self._initialize_template_file(self._file_datasets_and_dataservices)
 
-    @log_debug
     def _initialize_metadata_block(self):
         """
         Refactor rdf and take only metadata datasets and write them into self._filepath_metadata.
         Warning this function overwrite the file.
         """
-        method_log_prefix = self._get_log_prefix(inspect.currentframe().f_code.co_name)
-        log.debug(f'{method_log_prefix} Writting metadata datasets into %s', self._filepath_metadata)
         self._open_metadata_file_write_mode()
         self._initialize_template_file(self._file_metadata)
 
@@ -304,12 +319,14 @@ class RDFXmlParserBase:
             return None
 
     def _set_namespaces(self):
+        method_log_prefix = self._get_log_prefix(inspect.currentframe().f_code.co_name)
         for k, v in self._get_namespaces().items():
             try:
                 ET.register_namespace(k, v)
             except Exception as e:
-                log.error(f'Exception trying to register namespace {k}:{v}. Exception {type(e)}: {str(e)}')
-                raise e
+                error = f'{method_log_prefix} -> Exception trying to register namespace {k}:{v}. Exception {type(e)}: {str(e)}'
+                log.error(error)
+                raise RDFXmlParserException(error)
             
     ##################################
     ###      write_catalog_rdf     ###
@@ -331,7 +348,7 @@ class RDFXmlParserBase:
     @log_debug
     def _write_catalog_in_file(self):
         method_log_prefix = self._get_log_prefix(inspect.currentframe().f_code.co_name)
-        log.debug(f'{method_log_prefix} Writting catalog in file {self._filepath_final_rdf}')
+        #log.debug(f'{method_log_prefix} Writting catalog in file {self._filepath_final_rdf}')
         for line in self._file_rdf_root_catalog_template:
             self._write_internal_subcatalogs_in_file_output(line)
             self._write_subcatalogs_in_file_output(line)
@@ -344,6 +361,7 @@ class RDFXmlParserBase:
             self._write_internal_subcatalogs_into_file()
 
     def _write_internal_subcatalogs_into_file(self):
+        method_log_prefix = self._get_log_prefix(inspect.currentframe().f_code.co_name)
         _filepath = self._filepath_rdf_internal_subcatalog_template
         if self._check_empty_file(_filepath):
             return
@@ -352,8 +370,9 @@ class RDFXmlParserBase:
                 if RDFXmlParserConstants.CATALOG_TAG == elem.tag:
                     self._write_line(self._file_final_rdf, self._refactor_xml_string_xmlns(elem))
         except ET.ParseError as e:
-            log.error(f'Error writing content of {_filepath}. {type(e)}:{e}')
-            raise e
+            error = f'{method_log_prefix} -> Error writing internal subcatalogs content of {_filepath}. {type(e)}:{str(e)}'
+            log.error(error)
+            raise RDFXmlParserException(error)
 
     def _write_subcatalogs_in_file_output(self, line):
         if RDFXmlParserConstants.CLOSE_RDF_ELEMENT in line:
@@ -368,9 +387,10 @@ class RDFXmlParserBase:
             for _, elem in ET.iterparse(_filepath):
                 if RDFXmlParserConstants.CATALOG_TAG == elem.tag:
                     self._write_line(self._file_final_rdf, self._refactor_xml_string_xmlns(elem))
-        except ET.ParseError as e:
-            log.error(f'{method_log_prefix} Error writing content of {_filepath}. {type(e)}:{e}')
-            raise e
+        except ET.ParseError as e: 
+            error = f'{method_log_prefix} -> Error writing subcatalogs content of {_filepath}. {type(e)}:{str(e)}'
+            log.error(error)
+            raise RDFXmlParserException(error)
 
     def _write_datasets_and_dataservices_in_file_output(self, line):
         if RDFXmlParserConstants.CLOSE_RDF_ELEMENT in line:
@@ -386,8 +406,9 @@ class RDFXmlParserBase:
                 if RDFXmlParserConstants.DATASET_TAG == elem.tag or RDFXmlParserConstants.DATASERVICE_TAG == elem.tag:
                     self._write_line(self._file_final_rdf, self._refactor_xml_string_xmlns(elem))
         except ET.ParseError as e:
-            log.error(f'{method_log_prefix} Error writing datasets and dataservices content of {_filepath}. {type(e)}:{e}')
-            raise e
+            error = f'{method_log_prefix} -> Error writing datasets and dataservices content of {_filepath}. {type(e)}:{str(e)}'
+            log.error(error)
+            raise RDFXmlParserException(error)
 
     def _write_metadata_in_file_output(self, line):
         if RDFXmlParserConstants.CLOSE_RDF_ELEMENT in line:
@@ -408,3 +429,16 @@ class RDFXmlParserBase:
                 if content != '':
                     empty_file = False
         return empty_file
+
+    def _validate_export_paths(self, export_paths:RDFExportPaths):
+        self._validate_path(export_paths.filepath_final_rdf)
+        self._validate_path(export_paths.filepath_rdf_root_catalog_template)
+        self._validate_path(export_paths.filepath_rdf_internal_subcatalog_template)
+        self._validate_path(export_paths.filepath_datasets_dataservices)
+        self._validate_path(export_paths.filepath_subcatalogs)
+        
+    def _validate_path(self, path):
+        method_log_prefix = self._get_log_prefix(inspect.currentframe().f_code.co_name)
+        if not isinstance(path, Path):
+            error = f'{method_log_prefix} -> Not valid Export Data path: {str(path)}'
+            raise RDFXmlParserException(error)

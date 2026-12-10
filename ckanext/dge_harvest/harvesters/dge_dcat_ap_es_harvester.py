@@ -28,6 +28,7 @@ import ckan.model as model
 from ckantoolkit import config
 from ckanext.dcat.exceptions import RDFProfileException, RDFParserException
 from ckanext.harvest.model import HarvestObject, HarvestJob, HarvestObjectExtra
+from ckanext.harvest.harvesters.ckanharvester import GatherStageError
 from ckanext.dge_harvest.processors import DGEDCATAPESRDFParser
 from ckanext.dge_harvest.constants import ( DCATAPESCatalogConstants as CatalogConstants, DCATAPESHarvesterConstants as HarvesterConstants, 
                           DCATAPESDatasetConstants as DatasetConstants, DCATAPESDataserviceConstants as DataserviceConstants,
@@ -40,6 +41,7 @@ from ckanext.dge_harvest.harvesters.dge_harvester_exceptions import (
     GatherHTTPError,
     GatherHookError,
     GatherParserError,
+    GatherStageExecutionError,
     GatherTimeoutError,
     GatherCatalogsWithErrorsError
 )
@@ -477,6 +479,13 @@ class DGEDCATAPESRDFHarvester(DcatGatherStageValidationMessageHelperMixin,
                         result = None
                         break
 
+                    # Check if there are catalogs without rdf:about
+                    catalogs_without_uri = gather_stage_parse_utils._check_for_catalogs_without_uri(current_parser)
+                    if catalogs_without_uri:
+                        raise GatherParserError(
+                            HarvesterConstants.UNEXPECTED_CATALOGO_WITHOUT_URI
+                        )
+                    
                     # Add RDF data to the RDF store
                     current_phase = REPORT_PHASE_STORAGE
                     query_result = rdf_store.insert_rdf_data(current_parser.g)
@@ -541,9 +550,9 @@ class DGEDCATAPESRDFHarvester(DcatGatherStageValidationMessageHelperMixin,
                         result = None
                         break
                 except (GatherParserError) as exc:
-                    log.exception(f'{method_log_prefix} Error parsing the content of {next_page_url}. Exception {type(e).__name__}: {str(e)}')
+                    log.exception(f'{method_log_prefix} Error parsing the content of {next_page_url}. Exception {type(exc).__name__}: {str(exc)}')
                     self._save_common_structured_gather_report_error(
-                        exception=e,
+                        exception=exc,
                         harvest_job=harvest_job,
                         raw_message=exc.raw_message,
                         phase=current_phase,
@@ -711,12 +720,6 @@ class DGEDCATAPESRDFHarvester(DcatGatherStageValidationMessageHelperMixin,
             })
             rdf_store = RDFStoreComplete(job_graph_uri)
 
-            precondition_error.update({
-                "kind": "previous_harvest_graph_cleanup_error",
-                "raw_message": "Error al borrar los grafos previos existentes para la misma fuente de federación.",
-            })
-            harvester_utils.remove_graphs_of_previous_harvesting(harvest_job)
-
             property_prefix = 'ckanext.dge_harvest.dcat_ap_es_1_0_0.'
             havester_config_file_path = config.get(f'{property_prefix}config.filepath', '')
             source_graph_uri, source_catalog_uri = generate_graph_uri_and_catalog_uri_from_source_id(harvest_job.source_id)
@@ -783,7 +786,7 @@ class DGEDCATAPESRDFHarvester(DcatGatherStageValidationMessageHelperMixin,
                 method_log_prefix=method_log_prefix,
             )
             if not gather_stage_context:
-                return []
+                raise GatherStageExecutionError("No se pudo preparar el contexto de la etapa gather.")
             effective_url = gather_stage_context[HarvesterConstants.SOURCE_URL_AT_RUN]
 
 
@@ -794,7 +797,7 @@ class DGEDCATAPESRDFHarvester(DcatGatherStageValidationMessageHelperMixin,
             )
             if not preconditions:
                 log.info(f"Etapa gather finaliza en fase {current_phase} debido a problemas en la preparación de la federación")
-                return []
+                raise GatherStageExecutionError("No se pudieron preparar las precondiciones de la etapa gather.")
 
             parser = preconditions["parser"]
             rdf_store = preconditions["rdf_store"]
@@ -809,8 +812,8 @@ class DGEDCATAPESRDFHarvester(DcatGatherStageValidationMessageHelperMixin,
             current_phase = REPORT_PHASE_DOWNLOAD
             job_graph_uri = self._load_complete_rdf(parser, rdf_store.rdf_store_insert_or_update, harvest_job, rdf_format, effective_url)
             if not job_graph_uri:
-                log.error(f'{method_log_prefix} No graph to job. Returns: []')
-                return None
+                log.error(f'{method_log_prefix} No graph to job.')
+                raise GatherStageExecutionError("No se pudo cargar el RDF de la federación.")
 
             guids_in_source = []
             guids_to_recover_from_previous_harvester = []
@@ -900,7 +903,7 @@ class DGEDCATAPESRDFHarvester(DcatGatherStageValidationMessageHelperMixin,
             current_phase = REPORT_PHASE_VALIDATION
             # Finish method if job has been aborted
             if self._check_has_job_been_aborted(harvest_job, 'aborted_before_validation', REPORT_PHASE_VALIDATION):
-                return []
+                raise GatherStageExecutionError("La tarea de federación fue abortada.")
 
             """Validate, parse, and reconcile harvested RDF data into CKAN objects."""
             available_organizations = dge_harvest_organizations_available()
@@ -1008,7 +1011,10 @@ class DGEDCATAPESRDFHarvester(DcatGatherStageValidationMessageHelperMixin,
                         },
                 )
 
-                log.debug(f'{method_log_prefix} catalog_dict = {_catalog_uri_catalog_data_dict}')
+                log.debug(
+                    f'{method_log_prefix} Catalog data prepared: '
+                    f'{len(_catalog_uri_catalog_data_dict)} catalogs'
+                )
                 log.debug(f'{method_log_prefix} Init dataservices shacl validation')
                 precondition_error.update({
                     "kind": "get_data_to_run_dataservices_validation",
@@ -1020,7 +1026,7 @@ class DGEDCATAPESRDFHarvester(DcatGatherStageValidationMessageHelperMixin,
                 dataservices_number = len(dataservices_uris or [])
                 for dataservice_uri in dataservices_uris:
                     if self._check_has_job_been_aborted(harvest_job, "aborted_while_dataservices_validation", REPORT_PHASE_VALIDATION):
-                        return []
+                        raise GatherStageExecutionError("La tarea de federación fue abortada.")
                     num_objects = num_objects + 1
                     log.info(f'{method_log_prefix} #### VALIDATING DATASERVICE {num_objects} OF {dataservices_number}: {dataservice_uri}')                    
                     precondition_error.update({
@@ -1083,7 +1089,7 @@ class DGEDCATAPESRDFHarvester(DcatGatherStageValidationMessageHelperMixin,
                 datasets_number = len(datasets_uris or [])
                 for dataset_uri in datasets_uris:
                     if self._check_has_job_been_aborted(harvest_job, "aborted_while_datasets_validation", REPORT_PHASE_VALIDATION):
-                        return []
+                        raise GatherStageExecutionError("La tarea de federación fue abortada.")
                     num_objects = num_objects + 1
                     log.info(f'{method_log_prefix} #### VALIDATING DATASET {num_objects} OF {datasets_number}: {dataset_uri}')
                     conforms, complete_dataset_data, distribution_conforms_number, vocabulary_validation_error_messages, shacl_messages, distribution_validation_messages = gather_stage_validation.validate_dataset(dataset_uri, shacl_validator, hvd_shacl_validator, dist_shacl_validator, dist_hvd_shacl_validator, harvester_dataset_config, harvester_distribution_config)
@@ -1173,14 +1179,27 @@ class DGEDCATAPESRDFHarvester(DcatGatherStageValidationMessageHelperMixin,
 
             # Check if some datasets need to be deleted
             object_ids_to_delete = harvester_utils.mark_datasets_for_deletion(guids_in_source, harvest_job)
-            log.debug(f'{method_log_prefix} objects_ids =  {object_ids} \n  object_ids_to_delete =  {object_ids_to_delete} ')
             object_ids.extend(object_ids_to_delete)
-            log.debug(f'''{method_log_prefix} \n objects_ids =  {object_ids} \n guids_in_source: {guids_in_source} \n
-                    _uri_ho_dict = {_uri_ho_dict} \n _dataset_uri_is_served_by_dataservice_ho_id_dict = {_dataset_uri_is_served_by_dataservice_ho_id_dict} \n
-                    _catalog_uri_catalog_data_dict = {_catalog_uri_catalog_data_dict}''')
+            log.info(
+                f'{method_log_prefix} Gather finished: '
+                f'returned_harvest_objects={len(object_ids)}, '
+                f'deleted_harvest_objects={len(object_ids_to_delete)}'
+            )
+            log.debug(
+                f'{method_log_prefix} Gather collections: '
+                f'returned_harvest_objects={len(object_ids)}, '
+                f'guids_in_source={len(guids_in_source)}, '
+                f'harvest_objects_by_uri={len(_uri_ho_dict)}, '
+                f'dataservice_objects={len(_dataset_uri_is_served_by_dataservice_ho_id_dict)}, '
+                f'catalogs={len(_catalog_uri_catalog_data_dict)}, '
+                f'first_returned_harvest_object_id={object_ids[0] if object_ids else None}, '
+                f'last_returned_harvest_object_id={object_ids[-1] if object_ids else None}'
+            )
             log.info(f'{method_log_prefix} Returns: {str(gather_stage_info)}')
             return object_ids
         
+        except GatherStageExecutionError:
+            raise GatherStageError
         except Exception as e:
             log.exception(
                 f'{method_log_prefix} Error on gather stage for harvest job {harvest_job.id}: {type(e).__name__}: {str(e)}' )
@@ -1194,7 +1213,6 @@ class DGEDCATAPESRDFHarvester(DcatGatherStageValidationMessageHelperMixin,
                 kind="unexpected_error",
                 message_code=get_technical_error_message_code(phase=current_phase, reason=None, exception=None),
             )
-            return None
 
     def fetch_stage(self, harvest_object):
         # Nothing to do here
@@ -1275,7 +1293,8 @@ class DGEDCATAPESRDFHarvester(DcatGatherStageValidationMessageHelperMixin,
                     self._save_import_stage_technical_structured_object_report_warning(
                         harvest_object=harvest_object,
                         display_message = f"El conjunto de datos {package_uri_in_ckan} no se ha podido relacionar con todos los servicios de datos que lo servían.",
-                        raw_message=HarvesterConstants.IMPORT_WARNING.format(object_type, f"One or more DataServices (package_id of harvest_object) associated with dataset {package.id} could not be found (servedByDataservice)."),
+                        raw_message=HarvesterConstants.IMPORT_WARNING.format(object_type, f"One or more DataServices (package_id of harvest_object) associated with dataset {package.get(CommonPackageConstants.KEY_ID)} could not be found (servedByDataservice)."),
+                        kind="missing_related_dataservices_serving_dataset_objects",
                         reason=IMPORT_REASON_NOT_FOUND_ALLOWED_DATASERVICE_THAT_SERVES_DATASET,
                         message_code = get_technical_warning_message_code(phase=current_phase, reason=IMPORT_REASON_NOT_FOUND_ALLOWED_DATASERVICE_THAT_SERVES_DATASET),
                         payload = {"missing_related_served_by_dataservices_ho_id" : (missing_related_served_by_dataservices_ho_id)}
@@ -1283,7 +1302,7 @@ class DGEDCATAPESRDFHarvester(DcatGatherStageValidationMessageHelperMixin,
                 if missing_related_access_services_ho_id_by_distribution:
                     self._save_import_stage_technical_structured_object_report_warning(
                         harvest_object=harvest_object,
-                        raw_message= HarvesterConstants.IMPORT_WARNING.format(object_type, f"One or more DataServices (package_id of harvest_object) associated with resources of dataset {package.id} could not be found (accessService)."),
+                        raw_message= HarvesterConstants.IMPORT_WARNING.format(object_type, f"One or more DataServices (package_id of harvest_object) associated with resources of dataset {package.get(CommonPackageConstants.KEY_ID)} could not be found (accessService)."),
                         display_message = f"Las distribuciones del conjunto de datos {package_uri_in_ckan} no se ha podido relacionar con todos los servicios de datos a los que accedían.",
                         kind="missing_related_dataservices_accessed_by_distribution_objects",
                         reason=IMPORT_REASON_NOT_FOUND_ALLOWED_DATASERVICE_ACCESSED_BY_DISTRIBUTION,

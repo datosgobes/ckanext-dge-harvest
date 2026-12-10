@@ -148,15 +148,17 @@ def test_summarize_shacl_validation_result_returns_requested_fields():
     summary = summarize_shacl_validation_result(structured[0])
 
     assert summary == {
-        "severidad": "http://www.w3.org/ns/shacl#Violation",
-        "mensaje": (
-            '"Falta título"@es\n'
+        "severity": "http://www.w3.org/ns/shacl#Violation",
+        "message": (
+            "Falta título\n"
             "Nodo afectado: http://example.test/dataset/1\n"
-            "Propiedad: http://purl.org/dc/terms/title\n"
+            "Propiedad: http://purl.org/dc/terms/title (http://purl.org/dc/terms/title)\n"
             "Valor: titulo vacio"
         ),
-        "ver_mas": "https://example.test/help/title",
+        "more_info_url": "https://example.test/help/title",
         "constraint": "http://www.w3.org/ns/shacl#MinCountConstraintComponent",
+        "metadata_uri": "http://purl.org/dc/terms/title",
+        "resource_uri": "http://example.test/dataset/1",
     }
 
 
@@ -182,13 +184,15 @@ def test_summarize_shacl_validation_results_returns_summary_list():
 
     assert summaries == [
         {
-            "severidad": "http://www.w3.org/ns/shacl#Warning",
-            "mensaje": (
-                '"Missing title"@en\n'
+            "severity": "http://www.w3.org/ns/shacl#Warning",
+            "message": (
+                "Missing title\n"
                 "Nodo afectado: http://example.test/dataset/1\n"
-                "Propiedad: http://purl.org/dc/terms/title"
+                "Propiedad: http://purl.org/dc/terms/title (http://purl.org/dc/terms/title)"
             ),
-            "ver_mas": None,
+            "more_info_url": None,
             "constraint": None,
+            "metadata_uri": "http://purl.org/dc/terms/title",
+            "resource_uri": "http://example.test/dataset/1",
         }
     ]

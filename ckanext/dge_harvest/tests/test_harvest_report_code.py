@@ -31,16 +31,16 @@ from ckanext.dge_harvest.services.report.harvest_report_code import (
 
 
 def test_normalize_message_code_compacts_and_uppercases():
-    assert normalize_message_code(" e 3 2 01 ") == "E3201"
+    assert normalize_message_code(" e 4 2 01 ") == "E4201"
 
 
 def test_parse_message_code_returns_decoded_parts():
-    parsed = parse_message_code("E3201")
+    parsed = parse_message_code("E4201")
 
     assert parsed == {
-        "code": "E3201",
+        "code": "E4201",
         "level_symbol": "E",
-        "phase_symbol": "3",
+        "phase_symbol": "4",
         "family_symbol": "2",
         "case": "01",
         "level": "error",
@@ -48,17 +48,16 @@ def test_parse_message_code_returns_decoded_parts():
         "category": "shacl",
     }
 
-
 def test_parse_message_code_rejects_invalid_format():
     with pytest.raises(ValueError):
-        parse_message_code("error-3201")
+        parse_message_code("error-4201")
 
     with pytest.raises(ValueError):
-        parse_message_code("E3501")
+        parse_message_code("E4601")
 
 
 def test_build_message_code_creates_valid_lftnn_code():
-    assert build_message_code("e", "3", "2", 1) == "E3201"
+    assert build_message_code("e", "4", "2", 1) == "E4201"
 
 
 def test_get_message_code_family_resolves_by_symbol_and_category():
@@ -71,12 +70,12 @@ def test_get_message_code_family_resolves_by_symbol_and_category():
 
 
 def test_build_message_code_reuse_key_ignores_severity():
-    assert build_message_code_reuse_key("E3201") == "3201"
-    assert build_message_code_reuse_key("W3201") == "3201"
+    assert build_message_code_reuse_key("E4201") == "4201"
+    assert build_message_code_reuse_key("W4201") == "4201"
 
 
 def test_should_reuse_message_code_when_functional_problem_is_the_same():
-    assert should_reuse_message_code("E3201", "W3201") is True
-    assert should_reuse_message_code("E3201", "I3201") is True
-    assert should_reuse_message_code("E3201", "E3202") is False
-    assert should_reuse_message_code("E3201", "E3301") is False
+    assert should_reuse_message_code("E4201", "W4201") is True
+    assert should_reuse_message_code("E4201", "I4201") is True
+    assert should_reuse_message_code("E4201", "E3202") is False
+    assert should_reuse_message_code("E4201", "E3301") is False
